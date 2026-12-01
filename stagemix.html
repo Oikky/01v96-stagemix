@@ -1137,7 +1137,7 @@ document.addEventListener("click", e => {
   if (d.edit) { ui.view = "fx"; ui.fxBus = d.edit; ui.types = false; saveUi(); render(); return; }
   if (d.fxbus) { ui.fxBus = d.fxbus; ui.types = false; saveUi(); render(); return; }
   if (d.chstep) { stepSel(+d.chstep); return; }
-  if (d.blk !== undefined) { if (ui.aba >= 0) { ui.aba = -1; $("#details")._start = undefined; } ui.start = clamp(+d.blk * BLOCK, 0, Math.max(0, chans().length - nStrips)); ui.view = "home"; saveUi(); render(); return; }
+  if (d.blk !== undefined) { if (ui.aba !== -1) { ui.aba = -1; $("#details")._start = undefined; } ui.start = clamp(+d.blk * BLOCK, 0, Math.max(0, chans().length - nStrips)); ui.view = "home"; saveUi(); render(); return; }
   if (d.dest !== undefined) { ui.dest = d.dest === ui.dest ? "" : d.dest; saveUi(); closePop(); render(); return; }
   if (d.act === "send") { openDestPop(b); return; }
   if (d.proc !== undefined) { cycleProc(); return; }
