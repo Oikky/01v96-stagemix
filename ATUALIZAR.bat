@@ -37,7 +37,7 @@ echo Versao atual:
 
 echo.
 echo Reiniciando o servidor pra carregar a versao nova...
-powershell -NoProfile -Command "$p = Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -like '*servidor.py*' }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; 'Servidor parado. O INICIAR AUTOMATICO liga de novo em 15 segundos.' } else { 'Servidor nao estava rodando. Abra o INICIAR.bat (ou o INICIAR AUTOMATICO.bat).' }"
+powershell -NoProfile -Command "$p = Get-CimInstance Win32_Process -Filter \"name='python.exe'\" | Where-Object { $_.CommandLine -like '*servidor.py*' }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; 'Servidor parado. O INICIAR AUTOMATICO liga de novo em 15 segundos.' } else { 'Servidor nao estava rodando. Abra o INICIAR.bat (com janela) ou o INICIAR OCULTO.vbs (escondido).' }"
 echo.
 echo Pronto!
 timeout /t 10

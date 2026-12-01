@@ -29,14 +29,6 @@ O PC fica ligado na mesa por USB-MIDI; o celular abre a página pelo Wi-Fi (ou p
 
 ## Estado (2026-10-09)
 Testado na mesa real (PC da igreja, IP 10.10.10.25).
-
-## GitHub e atualização
-- Repositório público: https://github.com/Oikky/01v96-stagemix (branch `main`).
-- Fluxo: o usuário edita no PC dele, faz commit e push; no PC da igreja roda `ATUALIZAR.bat`
-  (git fetch + reset --hard origin/main, guarda mudanças locais em `git stash`, reinicia o servidor).
-- Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
-- Claude: `git pull` antes de começar a mexer; toda mudança aprovada vira commit + `git push origin main`
-  (permissões em `.claude\settings.json`, sem pedir confirmação).
 1. OK: porta MIDI achada sozinha ("Yamaha 01V96-1").
 2. OK: Fader Resolution HIGH (0-1023) confere (CH 0 dB = 1.0 na página, fader embaixo = 0). Não usar `--fader-low`.
 3. PENDENTE: GR do gate/comp.
@@ -46,9 +38,20 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo veio zerado: conferir.
 - A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
 
+## GitHub e atualização
+- Repositório público: https://github.com/Oikky/01v96-stagemix (branch `main`).
+- Fluxo: o usuário edita no PC dele, faz commit e push; no PC da igreja roda `ATUALIZAR.bat`
+  (git fetch + reset --hard origin/main, guarda mudanças locais em `git stash`, reinicia o servidor).
+  Atalhos "Atualizar 01V96 StageMix" na área de trabalho e no menu Iniciar (via `cmd.exe /c`, pra poder fixar).
+- Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
+- Claude: `git pull` antes de começar a mexer; toda mudança aprovada vira commit + `git push origin main`
+  (permissões em `.claude\settings.json`, sem pedir confirmação).
+
 ## Início automático e app
 - `INICIAR AUTOMATICO.bat`: roda o servidor em loop (se cair ou a mesa estiver desligada, tenta de novo a cada 15 s).
-  Atalho minimizado em `shell:startup` ("01V96 StageMix.lnk") liga junto com o Windows (só depois do login).
+  `INICIAR OCULTO.vbs` roda esse loop sem janela. Atalho em `shell:startup` ("01V96 StageMix.lnk" →
+  `wscript.exe "INICIAR OCULTO.vbs"`) liga junto com o Windows (só depois do login), escondido.
+  `PARAR SERVIDOR.bat` mata o loop escondido e o python. Pra ver o que acontece: `servidor.log`.
 - Instalar como app: `app\manifest.json` (display fullscreen), ícones `app\icone-*.png`, `app\sw.js` servido em `/sw.js`.
   Em HTTP o Chrome do Android abre o app COM a barra de endereço, mesmo com a flag
   "Insecure origins treated as secure". Tem um código que entra em tela cheia no 1º toque, mas só com `?app=1` na URL.
