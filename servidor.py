@@ -582,7 +582,12 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.send_response(302); self.send_header("Location", "/stagemix.html"); self.end_headers(); return
         if self.path.startswith("/diag"):
             return self._text(diag_text())
-        if self.path.split("?")[0] not in ("/stagemix.html", "/favicon.ico"):
+        p = self.path.split("?")[0]
+        if p == "/sw.js":   # instalar como app: o service worker tem que vir da raiz
+            return self._text(open(os.path.join(HERE, "app", "sw.js"), encoding="utf-8").read(), "text/javascript; charset=utf-8")
+        if p == "/app/manifest.json":
+            return self._text(open(os.path.join(HERE, "app", "manifest.json"), encoding="utf-8").read(), "application/manifest+json")
+        if p not in ("/stagemix.html", "/favicon.ico", "/app/icone-180.png", "/app/icone-192.png", "/app/icone-512.png"):
             self.send_error(404); return
         return super().do_GET()
 

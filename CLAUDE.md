@@ -27,16 +27,41 @@ O PC fica ligado na mesa por USB-MIDI; o celular abre a página pelo Wi-Fi (ou p
   Opções: `--midi NUMERO`, `--fader-low`. Log em `servidor.log`. Valores crus da mesa em `http://IP:8096/diag`.
 - Passo a passo de configuração da mesa e solução de problemas: `LEIA-ME.txt`.
 
-## Estado (2026-10-07)
-Tudo funcionou só no simulador. AINDA NÃO TESTADO NA MESA REAL. Conferir na mesa:
-1. Nome da porta MIDI (o servidor procura a 01V96 sozinho; se não achar, `--midi NUMERO`).
-2. Fader Resolution: HIGH = 0-1023 (padrão do servidor); `--fader-low` = 0-255 (o que os projetos de referência usavam).
-3. Formato do medidor de GR do gate/comp: o palpite é "ganho com 0 dB = sem redução". Conferir em `/diag`.
-4. Se a 01V96 aceita vários pedidos de medidor ao mesmo tempo.
-5. Troca de cena (Program Change Tx ON) fazendo a página reler tudo.
+## Estado (2026-10-09)
+Testado na mesa real (PC da igreja, IP 10.10.10.25).
+
+## GitHub e atualização
+- Repositório público: https://github.com/Oikky/01v96-stagemix (branch `main`).
+- Fluxo: o usuário edita no PC dele, faz commit e push; no PC da igreja roda `ATUALIZAR.bat`
+  (git fetch + reset --hard origin/main, guarda mudanças locais em `git stash`, reinicia o servidor).
+- Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
+1. OK: porta MIDI achada sozinha ("Yamaha 01V96-1").
+2. OK: Fader Resolution HIGH (0-1023) confere (CH 0 dB = 1.0 na página, fader embaixo = 0). Não usar `--fader-low`.
+3. PENDENTE: GR do gate/comp.
+4. PENDENTE: vários pedidos de medidor ao mesmo tempo.
+5. PENDENTE: troca de cena.
+- Medidor: música no CH 11 aparece em ~-36 dB na página. A fórmula bate com a tabela da planilha, mas falta
+  comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo veio zerado: conferir.
+- A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
+
+## Início automático e app
+- `INICIAR AUTOMATICO.bat`: roda o servidor em loop (se cair ou a mesa estiver desligada, tenta de novo a cada 15 s).
+  Atalho minimizado em `shell:startup` ("01V96 StageMix.lnk") liga junto com o Windows (só depois do login).
+- Instalar como app: `app\manifest.json` (display fullscreen), ícones `app\icone-*.png`, `app\sw.js` servido em `/sw.js`.
+  Em HTTP o Chrome do Android abre o app COM a barra de endereço, mesmo com a flag
+  "Insecure origins treated as secure". Tem um código que entra em tela cheia no 1º toque, mas só com `?app=1` na URL.
+  Decisão do usuário: usar como site mesmo. Se for mexer de novo: tela cheia no 1º toque sempre em celular/tablet,
+  ou HTTPS de verdade (Tailscale).
 
 Limites da mesa: sem RTA (a 01V96 não manda áudio), sem ganho analógico/phantom por MIDI.
 Ainda não implementado: efeitos internos (REV/DELAY da mesa).
+
+## Impeccable (design)
+- Skill instalada em `.claude\skills\impeccable` (release skill-v4.5.2, sem Node; motor baixado em `%USERPROFILE%\.impeccable`).
+  Os hooks do pacote (sintaxe sh) NÃO foram instalados: dariam erro no Windows.
+- Contexto: `PRODUCT.md` e `DESIGN.md` (ideia-guia "Painel de culto no escuro": ler rápido no escuro, layout do TF).
+- Live: `.claude\skills\impeccable\scripts\impeccable.cmd live` injeta um script de `localhost:8400` no fim do
+  `stagemix.html`; ao terminar, `impeccable.cmd live-server stop` tira. Não deixar a injeção no arquivo.
 
 ## Projeto irmão (só existe no PC do REAPER)
 A página original fica em `C:\REAPER SITE\stagemix.html` (controla o REAPER pela interface web, porta 8080,

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-09T12:00:00Z",
+  "title": "Design System: StageMix 01V96",
+  "extensions": {
+    "shadows": [
+      { "name": "fader-cap", "value": "0 0 0 1px #8d8d8d, 0 3px 4px rgba(0,0,0,.7)", "purpose": "Capa do fader solta sobre o trilho." },
+      { "name": "button-gloss", "value": "inset 0 1px 0 rgba(255,255,255,.1)", "purpose": "Brilho de 1px no topo dos botões." }
+    ],
+    "motion": [
+      { "name": "meter", "value": "30ms linear", "purpose": "Barras de medidor." },
+      { "name": "page-highlight", "value": "160ms ease-out", "purpose": "Contorno do bloco de medidores da tela atual." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "599px" },
+      { "name": "small-tablet", "value": "860px" },
+      { "name": "short", "value": "max-height 560px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "ON (aceso)",
+      "kind": "button",
+      "refersTo": "button-on-lit",
+      "description": "Canal ligado.",
+      "html": "<button class=\"ds-on lit\">ON</button>",
+      "css": ".ds-on { width: 66px; height: 37px; border: 0; border-radius: 19px; font: 700 21px 'DIN Alternate', Bahnschrift, 'Roboto Condensed', sans-serif; background: linear-gradient(#404040, #333); color: #8b8b8b; box-shadow: inset 0 1px 0 rgba(255,255,255,.07); } .ds-on.lit { background: linear-gradient(#e4e4e4, #c9c7c8); color: #141414; box-shadow: inset 0 1px 0 #fff; } .ds-on:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }"
+    },
+    {
+      "name": "CUE (aceso)",
+      "kind": "button",
+      "refersTo": "button-cue-lit",
+      "description": "Canal no fone (CUE).",
+      "html": "<button class=\"ds-cue\">CUE</button>",
+      "css": ".ds-cue { width: 66px; height: 37px; border: 0; border-radius: 19px; font: 700 21px 'DIN Alternate', Bahnschrift, 'Roboto Condensed', sans-serif; background: linear-gradient(#ffc34f, #f08c00); color: #141414; } .ds-cue:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }"
+    },
+    {
+      "name": "Plaquinha de nome",
+      "kind": "custom",
+      "refersTo": "name-plate",
+      "description": "Nome e número do canal embaixo da tira.",
+      "html": "<div class=\"ds-plate\"><small>CH 11</small><b>Pc</b></div>",
+      "css": ".ds-plate { width: 94px; height: 86px; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 6px 10px; background: linear-gradient(#e8e8e8, #dcdcdc 55%, #cfcfcf); color: #121212; font-family: 'DIN Alternate', Bahnschrift, 'Roboto Condensed', sans-serif; border-bottom: 5px solid #2a6ee6; } .ds-plate small { font-size: 11px; } .ds-plate b { font-size: 18px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Painel de culto no escuro",
+    "overview": "A página reproduz o TF StageMix da Yamaha e é usada de relance, no escuro, durante o culto. A direção para as próximas mudanças é ler melhor no escuro: contraste alto onde há informação, menos brilho e enfeite onde não há.",
+    "keyCharacteristics": ["Fundo preto puro; tiras em grafite separadas por frestas de 2px.", "Estado = luz: ON claro, CUE âmbar, apagado cinza.", "Medidores são a única cor viva.", "Fonte condensada DIN com números tabulares."],
+    "rules": [
+      { "name": "The Cor É Sinal Rule", "body": "Cor saturada só aparece para dizer algo sobre o som ou o estado. Nada decorativo é colorido.", "section": "colors" },
+      { "name": "The Número Não Pula Rule", "body": "Todo número que muda ao vivo usa algarismos tabulares.", "section": "typography" }
+    ],
+    "dos": ["Do manter fundo preto (#000000) e tiras em grafite.", "Do usar cor só para estado e sinal.", "Do manter alvos de toque grandes e números tabulares.", "Do manter a ordem e o lugar das peças do TF StageMix."],
+    "donts": ["Don't colocar fundo claro em áreas grandes.", "Don't usar cor de acento em enfeite.", "Don't criar controles que a 01V96 não tem por MIDI."]
+  }
+}
