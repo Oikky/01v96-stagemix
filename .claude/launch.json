@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "simulador",
-      "runtimeExecutable": "C:\\01V96 StageMix\\python\\python.exe",
-      "runtimeArgs": ["C:\\01V96 StageMix\\servidor.py", "--simular"],
+      "runtimeExecutable": "C:\\Mesa IDAB\\python\\python.exe",
+      "runtimeArgs": ["C:\\Mesa IDAB\\servidor.py", "--simular"],
       "port": 8096
     }
   ]

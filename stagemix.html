@@ -79,6 +79,11 @@ if (/[?&]app=1/.test(location.search)) {
   .blk i.snd u { background: var(--sc, #fff); }
   .blk i.off { filter: grayscale(1) brightness(.7); }
   .blk .bl { flex: none; height: 20px; font-size: 12px; color: #e2e2e2; text-align: center; padding-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk.cus { flex-basis: 84px; }
+  .blk.cus .bl { display: block; color: #fff; font-weight: 700; letter-spacing: .03em; }
+  .blk.cus.cur { box-shadow: inset 0 0 0 2px #e8e8e8; }
+  .blk.add { flex: 0 0 40px; align-items: center; justify-content: center; padding: 0; color: #9a9a9a; }
+  .blk.add svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
   .hl { position: absolute; top: 0; bottom: 0; border: 2px solid #e8e8e8; border-radius: 7px; pointer-events: none; transition: left 160ms ease-out, width 160ms ease-out; }
 
   /* ===== corpo ===== */
@@ -91,7 +96,7 @@ if (/[?&]app=1/.test(location.search)) {
   .details { flex: 1; min-width: 0; display: flex; gap: 2px; background: #000; border-radius: 13px; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; overscroll-behavior-x: contain; scrollbar-width: none; scroll-snap-type: x proximity; }
   .details::-webkit-scrollbar { display: none; }
   .details .st { width: var(--sw, var(--strip)); scroll-snap-align: start; }
-  .details .pan, .details .eqh { touch-action: none; }
+  .details .eqh { touch-action: none; }
   .overview { flex: none; display: flex; gap: 2px; border-radius: 13px; overflow: hidden; background: #000; }
   .ostrip { display: flex; }
   .ostrip .st { height: 100%; }
@@ -157,7 +162,8 @@ if (/[?&]app=1/.test(location.search)) {
   .val.sel, .val:active { background: #3b3b3b; }
 
   .nm { flex: none; height: 86px; position: relative; overflow: hidden; color: var(--ink); background: linear-gradient(var(--plate-hi), #dcdcdc 55%, var(--plate-lo)); border-top: 2px solid #000; }
-  .pan { position: absolute; left: 6px; right: 6px; top: 3px; height: 24px; touch-action: none; cursor: ew-resize; }
+  .pan { position: absolute; left: 6px; right: 6px; top: 3px; height: 24px; }
+  .pan[data-panopen] { cursor: pointer; }   /* na HOME o pan só mostra: tocar abre o canal na tela INPUT (arrastar de lado passa os canais) */
   .pan .pl { position: absolute; top: 0; left: 0; right: 0; text-align: center; font-size: 11px; color: #1d1d1d; line-height: 1; }
   .pan .pl.side { color: #c0600a; }
   .pan svg { position: absolute; left: 4px; right: 4px; bottom: 0; width: calc(100% - 8px); height: 13px; }
@@ -412,6 +418,20 @@ if (/[?&]app=1/.test(location.search)) {
   .util .row b.ok { color: #6cbe2d; }
   .util .row b.bad { color: #f2b24a; }
   .util .row button { height: 34px; padding: 0 14px; border-radius: 17px; background: linear-gradient(#5c5c5c, #4a4a4a); font-weight: 700; }
+  .util.abaed { width: min(640px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+  .abaed input { flex: 1; max-width: 240px; height: 38px; padding: 0 12px; border-radius: 6px; border: 1px solid #4a4a4a; background: #0e0e0e; color: #fff; font: inherit; font-size: 18px; font-weight: 700; text-transform: uppercase; }
+  .abaed input:focus { outline: 2px solid #e8e8e8; outline-offset: 1px; }
+  .abaed .agh { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 6px; font-size: 13px; letter-spacing: .08em; color: #8b8b8b; }
+  .abaed .agh button { font-size: 13px; color: #c9c9c9; text-decoration: underline; text-underline-offset: 3px; }
+  .abaed .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+  .abaed .tg { height: 46px; border-radius: 5px; background: #2b2b2b; color: #9a9a9a; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.05; padding: 0 4px; overflow: hidden; }
+  .abaed .tg small { font-size: 10px; letter-spacing: .04em; }
+  .abaed .tg b { font-size: 13px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .abaed .tg.pick { background: var(--tc, #e8e8e8); color: var(--ti, #121212); }
+  .abaed .acts { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+  .abaed .acts button { height: 42px; padding: 0 20px; border-radius: 21px; background: linear-gradient(#5c5c5c, #4a4a4a); font-weight: 700; font-size: 16px; }
+  .abaed .acts .pri { background: #e8e8e8; color: #121212; min-width: 120px; }
+  .abaed .acts .del.arm { background: #e8352e; color: #fff; }
   .toast { position: fixed; left: 50%; top: 110px; transform: translate(-50%, -6px); z-index: 50; background: #f0f0f0; color: #1b1b1b; padding: 9px 16px; border-radius: 5px;
     font-size: 15px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity 160ms ease-out, transform 160ms ease-out; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -439,7 +459,8 @@ if (/[?&]app=1/.test(location.search)) {
     .sqc { padding-left: 5px; }
     .sq { width: 42px; font-size: 9px; }
     .vsep { margin: 2px 5px; }
-    .blk { flex: 1 1 0; padding: 4px 2px 0; }
+    .blk, .blk.cus { flex: 1 1 0; padding: 4px 2px 0; }
+    .blk.add { flex: 0 0 28px; }
     .blk .bars { gap: 2px; }
     .blk .bl { font-size: 9px; height: 16px; }
     .body { padding: 8px 4px 4px; }
@@ -514,6 +535,7 @@ if (/[?&]app=1/.test(location.search)) {
     .cnsub { display: none; }
     .online { height: 26px; font-size: 13px; }
     .blk .bl { display: none; }
+    .blk.cus .bl { display: block; }
     .body { padding-top: 6px; }
     .proc { display: none; }
     .fz { padding-top: 6px; }
@@ -619,7 +641,8 @@ const fxPending = new Map();
 let fxSeq = 0;
 const sig = {};
 let locked = false, nStrips = 8;
-const ui = { view: "home", start: 0, dest: "", proc: "", fxBus: "", types: false, sel: "", eqBand: 0 };
+const ui = { view: "home", start: 0, dest: "", proc: "", fxBus: "", types: false, sel: "", eqBand: 0, aba: -1 };
+let abas = [], abasLoaded = false;   // abas custom (salvas no PC: /abas), [{nome, canais: [1-32], aux: [33-40]}]
 try { Object.assign(ui, JSON.parse(localStorage.getItem("stagemix.ui") || "{}")); } catch (e) {}
 ui.types = false;
 if (!["home", "input", "eq", "gate", "comp", "send", "fx"].includes(ui.view)) ui.view = "home";
@@ -747,7 +770,7 @@ async function pollSlow() {   // lenta: transporte, plugins dos efeitos e do can
   if (isChView(ui.view) && ui.sel) cmds.push("GET/EXTSTATE/IGREJA/c" + ui.sel);   // só o canal aberto (cada canal tem a sua chave)
   const phaseOf = new Set();
   if (ui.sel && ui.view !== "home") phaseOf.add(ui.sel);
-  if (slowCount % 6 === 3) for (const t of chans().slice(ui.start, ui.start + nStrips)) phaseOf.add(String(t.num));
+  if (slowCount % 6 === 3) for (const t of homeList().slice(ui.start, ui.start + nStrips)) phaseOf.add(String(t.num));
   for (const n of phaseOf) cmds.push(`GET/TRACK/${n}/B_PHASE`);
   const askSends = tracks.length > 0 && (slowCount % 6 === 0 || !sendsLoaded);
   if (askSends) for (const t of tracks) for (let y = 0; y < t.sendcnt; y++) cmds.push(`GET/TRACK/${t.num}/SEND/${y}`);
@@ -1070,6 +1093,7 @@ function openUtility() {
     <div class="row">Servidor da 01V96 (PC)<b class="${cs === "off" ? "bad" : "ok"}">${cs === "off" ? "Sem conexão" : "Conectado"}</b></div>
     <div class="row">Diagnóstico da mesa<a href="/diag" target="_blank" style="color:inherit;font-weight:600">abrir</a></div>
     <div class="row">Canais<b>${chans().length}</b></div>
+    <div class="row">Abas custom (${abas.length})<button data-unewaba="1">Nova aba</button></div>
     <div class="row">Travar a tela<button data-ulock="1">${locked ? "Destravar" : "Travar"}</button></div>
     <div class="row">Recarregar a página<button data-ureload="1">Recarregar</button></div>`;
   pop = el; el._anchor = $("#utilBtn"); document.body.appendChild(el);
@@ -1083,8 +1107,11 @@ document.addEventListener("click", e => {
     if (st.closest(".sends")) { ui.dest = st.dataset.row; ui.view = "home"; saveUi(); render(); return; }   // envio → SENDS ON FADER desse efeito
     const t = trackByNum(+st.dataset.row);   // toque no nome escolhe o canal das telas INPUT/EQ/GATE/COMP/SEND TO
     if (t && isChannel(t.name)) { ui.sel = String(t.num); lastPing = 0; saveUi(); render(); }
+    else if (t && isAux(t)) { ui.sel = String(t.num); ui.view = "eq"; lastPing = 0; saveUi(); render(); }   // AUX: abre o EQ do master
     return;
   }
+  const pn = e.target.closest(".pan[data-panopen]");   // pan da HOME: abre o canal na tela INPUT (lá tem o controle de Pan)
+  if (pn) { ui.sel = pn.dataset.panopen; ui.view = "input"; ui.types = false; lastPing = 0; saveUi(); render(); return; }
   const b = e.target.closest("button");
   if (!b) return;
   const d = b.dataset;
@@ -1093,11 +1120,24 @@ document.addEventListener("click", e => {
   if (d.uclose) { closePop(); return; }
   if (d.ulock) { closePop(); $("#lock").click(); return; }
   if (d.ureload) { location.reload(); return; }
+  if (d.unewaba) { openAbaEditor(-1); return; }
+  if (d.tgc || d.tga) { b.classList.toggle("pick"); b.setAttribute("aria-pressed", b.classList.contains("pick")); return; }
+  if (d.tgall) { const all = [...pop.querySelectorAll(`[data-${d.tgall}]`)], on = !all.every(x => x.classList.contains("pick")); all.forEach(x => { x.classList.toggle("pick", on); x.setAttribute("aria-pressed", on); }); return; }
+  if (d.abasave) { abaSave(pop); return; }
+  if (d.abadel) { abaDelete(pop, b); return; }
+  if (d.aba !== undefined) {
+    if (d.aba === "new") { openAbaEditor(-1); return; }
+    const k = +d.aba;
+    if (ui.aba === k && ui.view === "home") { openAbaEditor(k); return; }   // tocar de novo na aba aberta: editar
+    ui.aba = k; ui.view = "home"; ui.start = 0; $("#details")._start = undefined; saveUi(); render();
+    toast(`${abas[k].nome} · toque de novo pra editar`);
+    return;
+  }
   if (d.view) { ui.view = d.view; ui.types = false; lastPing = 0; saveUi(); render(); return; }
   if (d.edit) { ui.view = "fx"; ui.fxBus = d.edit; ui.types = false; saveUi(); render(); return; }
   if (d.fxbus) { ui.fxBus = d.fxbus; ui.types = false; saveUi(); render(); return; }
   if (d.chstep) { stepSel(+d.chstep); return; }
-  if (d.blk !== undefined) { ui.start = clamp(+d.blk * BLOCK, 0, Math.max(0, chans().length - nStrips)); ui.view = "home"; saveUi(); render(); return; }
+  if (d.blk !== undefined) { if (ui.aba >= 0) { ui.aba = -1; $("#details")._start = undefined; } ui.start = clamp(+d.blk * BLOCK, 0, Math.max(0, chans().length - nStrips)); ui.view = "home"; saveUi(); render(); return; }
   if (d.dest !== undefined) { ui.dest = d.dest === ui.dest ? "" : d.dest; saveUi(); closePop(); render(); return; }
   if (d.act === "send") { openDestPop(b); return; }
   if (d.proc !== undefined) { cycleProc(); return; }
@@ -1170,6 +1210,46 @@ addEventListener("resize", () => { for (const k in sig) sig[k] = ""; gW = gH = 0
 // ---------- dados derivados ----------
 function fxBuses() { return tracks.filter(t => isFxBus(t.name) || fxState.fx.some(f => f.t === t.num)); }
 function chans() { return tracks.filter(t => isChannel(t.name)); }
+const isAux = t => t.num > 32 && t.num <= 40;
+const selable = t => isChannel(t.name) || isAux(t);   // dá pra abrir nas telas de canal (AUX: só o EQ do master)
+const curAba = () => ui.view === "home" ? abas[ui.aba] || null : null;
+function homeList() { const a = curAba(); return a ? a.canais.map(trackByNum).filter(Boolean) : chans(); }
+async function loadAbas() {
+  try { const r = await fetch("/abas", { cache: "no-store" }); if (r.ok) { abas = await r.json(); abasLoaded = true; if (!abas[ui.aba]) ui.aba = -1; render(); } } catch (e) {}
+}
+async function saveAbas(list) {
+  const r = await fetch("/abas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(list) });
+  if (!r.ok) throw new Error(r.status);
+  abas = await r.json();
+}
+function openAbaEditor(k) {
+  closePop();
+  const a = abas[k] || { nome: "", canais: [], aux: tracks.filter(isAux).map(t => t.num) };
+  const tg = (t, attr) => { const c = tcolor(t.color), ni = nameInfo(t), on = (isAux(t) ? a.aux : a.canais).includes(t.num);
+    return `<button class="tg${on ? " pick" : ""}" ${attr}="${t.num}" aria-pressed="${on}" style="${isAux(t) ? `--tc:${c.c};--ti:${c.i}` : ""}"><small>${esc(ni.cn || "AUX")}</small><b>${esc(ni.nn)}</b></button>`; };
+  const el = document.createElement("div");
+  el.className = "util abaed"; el._k = k;
+  el.innerHTML = `<button class="x" data-uclose="1" aria-label="Fechar">×</button><h3>${k < 0 ? "NOVA ABA" : "EDITAR ABA"}</h3>
+    <label class="row">Nome<input id="abaNome" maxlength="12" autocomplete="off" placeholder="ex.: VOZES" value="${esc(a.nome)}"></label>
+    <div class="agh">CANAIS <button data-tgall="tgc">todos / nenhum</button></div><div class="agrid">${chans().map(t => tg(t, "data-tgc")).join("")}</div>
+    <div class="agh">AUX NA COLUNA SEND <button data-tgall="tga">todos / nenhum</button></div><div class="agrid">${tracks.filter(isAux).map(t => tg(t, "data-tga")).join("")}</div>
+    <div class="acts">${k < 0 ? "<span></span>" : `<button class="del" data-abadel="1">Apagar aba</button>`}<button class="pri" data-abasave="1">Salvar</button></div>`;
+  pop = el; el._anchor = null; document.body.appendChild(el);
+}
+async function abaSave(el) {
+  const pick = a => [...el.querySelectorAll(`[${a}].pick`)].map(b => +b.getAttribute(a));
+  const nome = (el.querySelector("#abaNome").value.trim() || "CUSTOM").toUpperCase().slice(0, 12);
+  const list = abas.slice(), k = el._k < 0 ? list.length : el._k;
+  list[k] = { nome, canais: pick("data-tgc"), aux: pick("data-tga") };
+  try { await saveAbas(list); } catch (e) { toast("Não salvei: sem conexão com o PC"); return; }
+  closePop(); ui.aba = k; ui.view = "home"; ui.start = 0; $("#details")._start = undefined; saveUi(); render(); toast(`Aba ${nome} salva`);
+}
+async function abaDelete(el, b) {
+  if (!b.classList.contains("arm")) { b.classList.add("arm"); b.textContent = "Toque de novo pra apagar"; return; }
+  const list = abas.filter((_, i) => i !== el._k);
+  try { await saveAbas(list); } catch (e) { toast("Não apaguei: sem conexão com o PC"); return; }
+  closePop(); ui.aba = -1; ui.start = 0; $("#details")._start = undefined; saveUi(); render(); toast("Aba apagada");
+}
 function sendTo(t, destNum) { for (let y = 0; y < t.sendcnt; y++) { const s = sends[t.num + "." + y]; if (s && s.other === destNum) return s; } return null; }
 function fxSendsOf(t) {
   const out = [];
@@ -1182,13 +1262,13 @@ function cycleProc() {
   ui.proc = String(b[(k + 1) % b.length].num); saveUi(); sig.details = ""; render();
 }
 function selTrack() {
-  const list = chans();
+  const list = tracks.filter(selable);
   let t = list.find(x => String(x.num) === ui.sel);
   if (!t && list.length) { t = list[0]; ui.sel = String(t.num); }
   return t;
 }
 function stepSel(dir) {
-  const list = chans(), i = list.findIndex(x => String(x.num) === ui.sel);
+  const list = tracks.filter(selable), i = list.findIndex(x => String(x.num) === ui.sel);
   const n = list[clamp(i + dir, 0, list.length - 1)];
   if (n && String(n.num) !== ui.sel) { ui.sel = String(n.num); lastPing = 0; saveUi(); render(); }
 }
@@ -1242,7 +1322,7 @@ function stripHTML(t, o = {}) {
   const plateColor = o.plate || tc.c;
   const proc = o.noProc ? "" : (o.master || o.blankProc) ? `<div class="proc blank">${o.master ? `<div class="dots"><i class="cur"></i><i></i><i></i></div>` : ""}</div>` : procHTML(t);
   const pan = o.master ? `<div class="pan"><span class="pl">BAL</span>${PAN_SVG}</div>`
-    : o.plateName ? "" : `<div class="ctl pan" data-k="pan" data-axis="x" data-key="pan${t.num}" data-t="${t.num}"><span class="pl">C</span>${PAN_SVG}</div>`;
+    : o.plateName || isAux(t) ? "" : `<div class="pan" data-k="pan" data-key="pan${t.num}" data-panopen="${t.num}" role="button" aria-label="Pan: abrir o canal"><span class="pl">C</span>${PAN_SVG}</div>`;
   const icon = o.master ? ICON.spk : o.plateName ? busIcon(plateColor) : ICON.mic;
   return `<div class="st${o.master ? " master" : ""}${o.dis ? " dis" : ""}" data-row="${o.row ?? t.num}" style="--tc:${plateColor}">
     ${proc}
@@ -1273,7 +1353,7 @@ function updateStrip(el, t, o = {}) {
   if (cue && !held("s" + t.num)) cue.classList.toggle("lit", !!(t.flags & 16));
   updateMeter(el.querySelector(".fd .mt"), t.peak / 10, meterPos0);
   const pm = el.querySelector(".pmt"); if (pm) updateMeter(pm, t.peak / 10, meterPos0);
-  syncCtl(el.querySelector(".pan.ctl"), (t.pan + 1) / 2);
+  syncCtl(el.querySelector(".pan[data-k]"), (t.pan + 1) / 2);
   const ph = el.querySelector(".chip.ph"); if (ph && !held("ph" + t.num)) ph.classList.toggle("lit", !!phase[t.num]);
   const kn = el.querySelector(".knob.ctl");
   if (kn) { const s = sends[t.num + "." + kn.dataset.y]; if (s) { syncCtl(kn, volToPos(s.vol)); const m = !!(s.flags & 8); if (kn._m !== m) { kn._m = m; kn.classList.toggle("smute", m); } } }
@@ -1326,7 +1406,7 @@ function renderToolbar() {
 function renderBlocks() {
   const box = $("#blocks"), list = chans(), buses = fxBuses();
   const nb = Math.ceil(list.length / BLOCK);
-  const s = list.map(t => t.num).join(",") + "|" + buses.map(b => b.num).join(",") + "|" + (master ? 1 : 0) + "|" + box.clientWidth;
+  const s = list.map(t => t.num).join(",") + "|" + buses.map(b => b.num).join(",") + "|" + (master ? 1 : 0) + "|" + box.clientWidth + "|" + JSON.stringify(abas) + abasLoaded;
   if (s !== sig.blocks) {
     sig.blocks = s;
     box.querySelectorAll(".blk").forEach(x => x.remove());
@@ -1337,6 +1417,9 @@ function renderBlocks() {
     }
     if (buses.length) html += `<button class="blk" data-edit="${buses[0].num}"><span class="bars">${buses.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">FX</span></button>`;
     if (master) html += `<button class="blk" data-view="home"><span class="bars"><i data-t="0"><b></b><u></u></i><i data-t="0"><b></b><u></u></i></span><span class="bl">Stereo</span></button>`;
+    // abas custom: como os bancos, com os medidores dos primeiros canais dela
+    abas.forEach((a, k) => { html += `<button class="blk cus" data-aba="${k}"><span class="bars">${a.canais.slice(0, BLOCK).map(n => `<i data-t="${n}"><b></b><u></u></i>`).join("")}</span><span class="bl">${esc(a.nome)}</span></button>`; });
+    if (abasLoaded && abas.length < 20) html += `<button class="blk add" data-aba="new" aria-label="Nova aba custom"><svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>`;
     box.insertAdjacentHTML("beforeend", html);
     box._hlKey = "";
   }
@@ -1352,12 +1435,14 @@ function renderBlocks() {
     const off = !!(t.flags & 8); if (i._off !== off) { i._off = off; i.classList.toggle("off", off); }
     if (i._snd !== snd) { i._snd = snd; i.classList.toggle("snd", snd); i.style.setProperty("--sc", dest ? tcolor(dest.color).c : ""); }
   }
-  const hk = ui.start + "|" + nStrips + "|" + sig.blocks + "|" + ui.view;
+  const hk = ui.start + "|" + nStrips + "|" + sig.blocks + "|" + ui.view + "|" + ui.aba;
   if (box._hlKey !== hk) {
     box._hlKey = hk;
+    const ca = curAba();
+    box.querySelectorAll(".blk.cus").forEach(x => x.classList.toggle("cur", !!ca && +x.dataset.aba === ui.aba));
     const bars = [...box.querySelectorAll(".blk[data-blk] i[data-t]")];
     const a = bars[ui.start], z = bars[Math.min(bars.length - 1, ui.start + nStrips - 1)], hl = $("#hl");
-    if (a && z && ui.view === "home") {
+    if (a && z && ui.view === "home" && !ca) {
       const br = box.getBoundingClientRect(), ab = a.closest(".blk"), zb = z.closest(".blk");
       const full = ab === zb && nStrips >= BLOCK;
       const left = (full ? ab.getBoundingClientRect().left : a.getBoundingClientRect().left - 4) - br.left;
@@ -1369,7 +1454,7 @@ function renderBlocks() {
 
 // ---------- HOME ----------
 function renderDetails() {
-  const box = $("#details"), list = chans(), phone = innerWidth < 600;
+  const box = $("#details"), list = homeList(), phone = innerWidth < 600;
   const avail = $("#v-home").clientWidth - $("#v-home .overview").offsetWidth - (phone ? 4 : 8);
   nStrips = clamp(Math.floor((avail + 2) / (phone ? 66 : 96.5)), 1, 8);
   // todas as tiras numa fila só; a largura faz caber nStrips inteiras na tela
@@ -1385,7 +1470,9 @@ function renderDetails() {
   const s = [ui.dest, ui.proc, innerHeight > 560, items.map(({ t, o }) => t.num + t.name + t.color + (o.send ? "s" + o.send.y : "") + (o.dis ? "d" : "") + ":" + fxSendsOf(t).map(x => x.y + "." + x.other).join(",")).join("|")].join("#");
   if (s !== sig.details) {
     sig.details = s;
-    box.innerHTML = items.length ? items.map(({ t, o }) => stripHTML(t, o)).join("") : `<div class="chmsg">Esperando a 01V96…</div>`;
+    box.innerHTML = items.length ? items.map(({ t, o }) => stripHTML(t, o)).join("")
+      : curAba() && tracks.length ? `<div class="chmsg">A aba <b>${esc(curAba().nome)}</b> está sem canais.<br>Toque de novo no bloco dela, lá em cima, pra escolher.</div>`
+      : `<div class="chmsg">Esperando a 01V96…</div>`;
   }
   // banco escolhido por fora (blocos do topo): rola até lá
   if (box._start !== ui.start && items.length) {
@@ -1400,13 +1487,13 @@ function renderDetails() {
 // rolando com o dedo: o banco atual (ui.start) acompanha, pro contorno dos medidores do topo seguir junto
 $("#details").addEventListener("scroll", () => {
   const box = $("#details"), sw = box._sw; if (!sw) return;
-  const st = clamp(Math.round(box.scrollLeft / (sw + 2)), 0, Math.max(0, chans().length - nStrips));
+  const st = clamp(Math.round(box.scrollLeft / (sw + 2)), 0, Math.max(0, homeList().length - nStrips));
   box._start = st;
   if (st !== ui.start) { ui.start = st; clearTimeout(box._sv); box._sv = setTimeout(saveUi, 400); }
   if (!box._raf) box._raf = requestAnimationFrame(() => { box._raf = 0; renderDetails(); });
 }, { passive: true });
 function renderOverview() {
-  const dests = fxBuses(), dest = ui.dest ? trackByNum(+ui.dest) : null, ost = dest || master;
+  const ca = curAba(), dests = fxBuses().filter(d => !ca || ca.aux.includes(d.num)), dest = ui.dest ? trackByNum(+ui.dest) : null, ost = dest || master;
   const s = [ui.dest, dests.map(d => d.num + d.name + d.color).join(","), ost ? ost.num + ost.name : "", innerHeight > 560].join("#");
   if (s !== sig.over) {
     sig.over = s;
@@ -1809,6 +1896,12 @@ function drawEqNow() {
 function renderCh(cs) {
   const box = $("#v-ch"), t = selTrack(), view = ui.view;
   if (!t) { box.innerHTML = `<div class="chmsg">Esperando a 01V96…</div>`; sig.ch = ""; return; }
+  if (isAux(t) && view !== "eq") {   // master do AUX: a 01V96 tem EQ; o resto (pan, gate, envios) não existe no AUX
+    const s = ["auxonly", view, t.num, t.name].join("#");
+    if (s !== sig.ch) { sig.ch = s; box.innerHTML = `<div class="ch-h">${phoneSel(t)}</div><div class="ch-b"><div class="chmsg"><b>${esc(t.name)}</b> é um AUX: por aqui dá pra mexer no EQ do master dele.<br><br><button class="tpill lit" data-view="eq">${WM.eq}<span>ABRIR O EQ</span></button></div></div>` + rpHTML(t); }
+    updateStrip(box.querySelector(".rp .st"), t, { noSel: true });
+    return;
+  }
   const f = view !== "input" ? chPlugin(view, t) : null;
   const fresh = Date.now() - chanAt < 4000;
   const state = view === "input" ? "in" : !fresh ? "old" : !chanTracks.has(t.num) ? "load" : f ? "ok" : "none";
@@ -1947,6 +2040,7 @@ function openSyncPop(btn) {
 
 pollLoop();
 slowLoop();
+loadAbas(); setInterval(() => { if (!pop) loadAbas(); }, 15000);   // abas mudadas em outro aparelho aparecem aqui também
 setInterval(() => { if (!busy) render(); }, 1000);
 </script>
 </body>

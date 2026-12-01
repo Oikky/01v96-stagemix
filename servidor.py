@@ -34,6 +34,12 @@ DEFAULTS = {
 }
 for _a in range(1, 9):
     DEFAULTS.update({"send%d.on" % _a: 1, "send%d.pre" % _a: 0, "send%d.level" % _a: 0})
+DEFAULTS.update({"aux." + k: v for k, v in DEFAULTS.items() if k.startswith("eq.")})
+
+
+def idx(n):
+    """track da página -> canal da mesa (0..): canal 1-32 -> 0-31, AUX 33-40 -> 0-7"""
+    return n - 1 if n <= NCH else n - AUX0 - 1
 
 
 class Mixer:
@@ -165,13 +171,15 @@ class Mixer:
                 msgs = []
                 for c in chs:
                     msgs += [Y.request(d, n, c) for n in Y.DYN_PARAMS]
+                for a in range(NAUX):
+                    msgs += [Y.request(d, n, a) for n in Y.AUX_DYN_PARAMS]
                 self._burst(msgs)
         finally:
             self.sync_busy = False
 
     def sync_channel_dyn(self, n):
         if self.link:
-            self._burst([Y.request(self.dev, k, n - 1) for k in Y.DYN_PARAMS])
+            self._burst([Y.request(self.dev, k, idx(n)) for k in (Y.DYN_PARAMS if n <= NCH else Y.AUX_DYN_PARAMS)])
 
     def meter_loop(self):
         """Pede os medidores de novo antes dos 10 s; e os pontos internos (gate/EQ/comp) do canal aberto."""
@@ -181,7 +189,7 @@ class Mixer:
             foc = [n for n, t in self.focus.items() if now - t < 6]
             cur = max(foc, key=lambda n: self.focus[n]) if foc else None
             want = {(0, 0): (0, NCH), (2, 0): (0, NAUX), (4, 0): (0, 2)}
-            if cur:
+            if cur and cur <= NCH:   # AUX aberto: só o medidor do próprio AUX (grupo 2), que já vem sempre
                 c0 = cur - 1 if cur < NCH else cur - 2   # dois canais (com um só a resposta parece eco do pedido)
                 for p in (1, 2, 3, 4, 5):
                     want[(0, p)] = (c0, 2)
@@ -359,7 +367,7 @@ Q_LISTS = {   # ordem do arrasto: tipo especial primeiro, depois Q de largo (0.1
 
 
 def q_spec(name):
-    lst = Q_LISTS[name]
+    lst = Q_LISTS[name.replace("aux.", "")]
     return dict(key=name, fmt=lambda r: Y.EQ_Q.get(r, "1.0"), norm=lambda r: lst.index(r) / (len(lst) - 1) if r in lst else 0.5,
                 from_norm=lambda p: lst[int(round(p * (len(lst) - 1)))],
                 from_val=lambda v: Y.nearest({i: float(Y.EQ_Q[i]) for i in range(41)}, v, log=True))
@@ -374,29 +382,36 @@ COMP = [(9, "Threshold", lin_spec("comp.thr", -540, 0, 10)),
                           from_norm=lambda p: round(p * 15), from_val=lambda v: Y.nearest(Y.RATIO, v))),
         (4, "Attack", lin_spec("comp.attack", 0, 120, 1, "%d")), (5, "Release", tab_spec("comp.release", Y.DECAY_MS)),
         (7, "Wet", lin_spec("comp.gain", 0, 180, 10, "%+.1f")), (8, "Knee", lin_spec("comp.knee", 0, 5, 1, "%d"))]
-EQ = []
-for _lab, _q, _f, _g in (("Low", "eq.lowQ", "eq.lowF", "eq.lowG"), ("LowMid", "eq.lmQ", "eq.lmF", "eq.lmG"),
+def eq_params(pre=""):   # pre = "aux." pro EQ do master dos AUX
+    out = []
+    for lab, q, f, g in (("Low", "eq.lowQ", "eq.lowF", "eq.lowG"), ("LowMid", "eq.lmQ", "eq.lmF", "eq.lmG"),
                          ("HiMid", "eq.hmQ", "eq.hmF", "eq.hmG"), ("High", "eq.hiQ", "eq.hiF", "eq.hiG")):
-    EQ += [(Y.P[_f][3], "Freq-" + _lab, tab_spec(_f, F_TAB)), (Y.P[_g][3], "Gain-" + _lab, lin_spec(_g, -180, 180, 10)),
-           (Y.P[_q][3], "Q-" + _lab, q_spec(_q))]
+        out += [(Y.P[f][3], "Freq-" + lab, tab_spec(pre + f, F_TAB)), (Y.P[g][3], "Gain-" + lab, lin_spec(pre + g, -180, 180, 10)),
+                (Y.P[q][3], "Q-" + lab, q_spec(pre + q))]
+    return out
+
+
+EQ, AUX_EQ = eq_params(), eq_params("aux.")
 
 
 def chain(n):
     """[(nome do 'plugin', parâmetro de liga/desliga, lista de parâmetros)] na ordem do sinal na 01V96"""
+    if n > NCH:
+        return [("EQ (01V96)", "aux.eq.on", AUX_EQ)]
     gate, eq, comp = ("GATE (01V96)", "gate.on", GATE), ("EQ (01V96)", "eq.on", EQ), ("COMP (01V96)", "comp.on", COMP)
     return [gate, comp, eq] if MIX.get("comp.loc", n - 1) == 0 else [gate, eq, comp]
 
 
-def eq_types(c):
-    g = MIX.get
-    lq, hq = g("eq.lowQ", c), g("eq.hiQ", c)
-    low = "0" if lq == 41 else ("4" if g("eq.hpfOn", c) else "5") if lq == 44 else "8"
-    high = "1" if hq == 42 else ("3" if g("eq.lpfOn", c) else "5") if hq == 43 else "8"
+def eq_types(c, pre=""):
+    g = lambda k: MIX.get(pre + k, c)
+    lq, hq = g("eq.lowQ"), g("eq.hiQ")
+    low = "0" if lq == 41 else ("4" if g("eq.hpfOn") else "5") if lq == 44 else "8"
+    high = "1" if hq == 42 else ("3" if g("eq.lpfOn") else "5") if hq == 43 else "8"
     return [low, "8", "8", high]
 
 
 def chan_lines(n, with_meters):
-    c = n - 1
+    c, aux = idx(n), n > NCH
     seq[0] += 1
     out = ["Z|ok|48000|%d" % seq[0], "C|%d" % n]
     meters = []
@@ -407,12 +422,15 @@ def chan_lines(n, with_meters):
             r = MIX.get(sp["key"], c)
             out.append("|".join(map(str, ["P", n, f, i, label, "%.5f" % max(0, min(1, sp["norm"](r))), sp["fmt"](r), ""])))
         if fname.startswith("EQ"):
-            out.append("E|%d|%d|%s|%s" % (n, f, ",".join(eq_types(c)), "1,1,1,1"))
+            out.append("E|%d|%d|%s|%s" % (n, f, ",".join(eq_types(c, "aux." if aux else "")), "1,1,1,1"))
         if fname in grs:
             gr = MIX.meter(0, grs[fname], c)
             gr = 0.0 if gr <= -149 else max(0.0, min(70.0, -gr))   # GR vem como ganho: 0 dB = sem redução (conferir na mesa: /diag)
             meters.append("G|%d|%d|%.2f" % (n, f, gr if gr >= 0.1 else 0.0))
-    if with_meters:
+    if with_meters and aux:   # AUX: a mesa só manda o medidor de saída do master (depois do EQ)
+        m, mx = MIX.meter(2, 0, c), MIX.meter(2, 0, c, True)
+        meters.append("M|%d|%d|%d|%d|%d" % (n, round(m * 10), round(m * 10), round(mx * 10), round(mx * 10)))
+    elif with_meters:
         last = chain(n)[-1][0]
         post_p = 2 if last.startswith("COMP") else 1
         pre, post = MIX.meter(0, 0, c), MIX.meter(0, post_p, c)
@@ -442,9 +460,9 @@ def apply_bridge(cmds):
         if kind == "f":
             MIX.focus[nums[0]] = time.time()
             continue
-        if not nums or not (1 <= nums[0] <= NCH) or len(nums) < 2:
+        if not nums or not (1 <= nums[0] <= NCH + NAUX) or len(nums) < 2:
             continue
-        n, c = nums[0], nums[0] - 1
+        n, c = nums[0], idx(nums[0])
         fx, sp = find_param(n, nums[1], nums[2] if len(nums) > 2 else -1)
         if kind == "b" and fx:
             MIX.set(fx[1], c, 1 if val == "1" else 0)
@@ -489,7 +507,7 @@ def handle(cmd):
             return "EXTSTATE\tIGREJA\tstate\t" + "^".join("A|%s|%s" % (c, acks[c]) for c in ack_order)
         if key[:1] in "cm" and key[1:].isdigit():
             n = int(key[1:])
-            if not (1 <= n <= NCH) or time.time() - MIX.focus.get(n, 0) > 6:
+            if not (1 <= n <= NCH + NAUX) or time.time() - MIX.focus.get(n, 0) > 6:
                 return "EXTSTATE\tIGREJA\t%s\t" % key
             lines, meters = chan_lines(n, key[0] == "m")
             body = lines if key[0] == "c" else [lines[0]] + meters
@@ -548,9 +566,48 @@ def diag_text():
     return "\n".join(out)
 
 
+ABAS = os.path.join(HERE, "abas.json")   # abas custom (fora do git: o ATUALIZAR.bat não mexe)
+abas_lock = threading.Lock()
+
+
+def clean_abas(data):
+    """valida o que a página mandou: [{nome, canais: [1-32], aux: [33-40]}], no máximo 20 abas"""
+    if not isinstance(data, list):
+        raise ValueError("lista esperada")
+    out = []
+    for a in data[:20]:
+        if not isinstance(a, dict):
+            raise ValueError("aba inválida")
+        nums = lambda k, lo, hi: sorted({int(x) for x in a.get(k, []) if isinstance(x, (int, float)) and lo <= int(x) <= hi})
+        out.append({"nome": clean(str(a.get("nome", "")))[:12].strip() or "CUSTOM",
+                    "canais": nums("canais", 1, NCH), "aux": nums("aux", AUX0 + 1, AUX0 + NAUX)})
+    return out
+
+
 class H(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"   # mantém a conexão aberta: o celular não abre ~40 conexões novas por segundo no Wi-Fi
+    timeout = 30                    # conexão parada (celular dormiu) libera a thread
+
     def __init__(self, *a, **k):
         super().__init__(*a, directory=HERE, **k)
+
+    def do_POST(self):
+        if self.path != "/abas":
+            self.send_error(404); return
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if not 0 < n <= 65536:
+                raise ValueError("tamanho")
+            abas = clean_abas(json.loads(self.rfile.read(n).decode("utf-8")))
+            with abas_lock:
+                tmp = ABAS + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(abas, f, ensure_ascii=False, indent=1)
+                os.replace(tmp, ABAS)   # grava inteiro ou nada (não corrompe se cair no meio)
+        except Exception as e:
+            log("abas: não salvei", e)
+            self.send_error(400); return
+        self._text(json.dumps(abas, ensure_ascii=False), "application/json; charset=utf-8")
 
     def log_message(self, *a):
         pass
@@ -579,7 +636,14 @@ class H(http.server.SimpleHTTPRequestHandler):
                     out.append(r)
             return self._text("\n".join(out) + "\n")
         if self.path in ("/", "/index.html"):
-            self.send_response(302); self.send_header("Location", "/stagemix.html"); self.end_headers(); return
+            self.send_response(302); self.send_header("Location", "/stagemix.html"); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if self.path == "/abas":
+            with abas_lock:
+                try:
+                    body = open(ABAS, encoding="utf-8").read()
+                except FileNotFoundError:
+                    body = "[]"
+            return self._text(body, "application/json; charset=utf-8")
         if self.path.startswith("/diag"):
             return self._text(diag_text())
         p = self.path.split("?")[0]

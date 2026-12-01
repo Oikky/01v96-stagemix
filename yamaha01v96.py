@@ -52,6 +52,8 @@ for a in range(1, 9):   # envios dos canais pros AUX 1-8
     P["send%d.on" % a] = (U, 1, 0x23, 3 * (a - 1), 0, 1)
     P["send%d.pre" % a] = (U, 1, 0x23, 3 * (a - 1) + 1, 0, 1)
     P["send%d.level" % a] = (U, 1, 0x23, 3 * (a - 1) + 2, 0, 1023)
+for k in [k for k in P if k.startswith("eq.")]:   # EQ do master dos AUX: mesmo formato do EQ do canal, elemento 3C
+    P["aux." + k] = P[k][:2] + (0x3C,) + P[k][3:]
 for i in range(16):   # título da cena atual (edit buffer)
     P["scene.title%d" % i] = (U, 1, 0x01, i, 32, 122)
 NAME_EL = {"ch": 0x04, "aux": 0x10, "st": 0x12}   # nomes: modelo 0D, tipo 02, índice 0-3 curto, 4-19 longo
@@ -63,6 +65,7 @@ BY_ADDR = {v[:4]: k for k, v in P.items()}
 
 CH_PARAMS = ["on", "fader", "pan", "phase", "pair", "solo"] + ["send%d.%s" % (a, x) for a in range(1, 9) for x in ("on", "pre", "level")]
 DYN_PARAMS = [k for k in P if k.split(".")[0] in ("gate", "comp", "eq")] + ["att"]
+AUX_DYN_PARAMS = [k for k in P if k.startswith("aux.eq.")]
 
 
 def enc(v):

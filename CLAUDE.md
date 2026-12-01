@@ -58,6 +58,15 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   Decisão do usuário: usar como site mesmo. Se for mexer de novo: tela cheia no 1º toque sempre em celular/tablet,
   ou HTTPS de verdade (Tailscale).
 
+## Abas custom, PAN e EQ dos AUX (2026-12-01)
+- Abas custom: blocos depois do Stereo na barra de cima (+ cria; tocar de novo na aba aberta edita; também em UTILITY).
+  Cada aba = lista de canais + quais AUX aparecem na coluna SEND. Salvas no PC em `abas.json` (GET/POST `/abas`),
+  fora do git (no `.gitignore`, então o `ATUALIZAR.bat` não apaga nem guarda no stash).
+- PAN na HOME só mostra; tocar nele abre o canal na tela INPUT (arrastar de lado ali passa os canais).
+- EQ do master dos AUX: elemento `0x3C` (mesmo formato do EQ do canal, `0x20`), chaves `aux.eq.*`.
+  Tracks 33-40 viram "canal" com um plugin só (EQ). Tocar no nome do AUX (faixa da direita no modo SEND) abre o EQ.
+- Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
+
 Limites da mesa: sem RTA (a 01V96 não manda áudio), sem ganho analógico/phantom por MIDI.
 Ainda não implementado: efeitos internos (REV/DELAY da mesa).
 
