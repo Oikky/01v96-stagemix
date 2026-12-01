@@ -318,6 +318,12 @@ if (/[?&]app=1/.test(location.search)) {
   .sendv { gap: 0; }
   .sendv > .rp { margin-right: 108px; }
   .sends { flex: none; display: flex; gap: 2px; border-radius: 13px; overflow: hidden; background: #000; align-self: stretch; }
+  .fxs { overflow-x: auto; scrollbar-width: none; }
+  .fxhd { background: none; box-shadow: none; padding-left: 0; }
+  .fxhint { color: #8b8b8b; font-size: 14px; }
+  .proc.fxi { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 6px; text-align: center; }
+  .proc.fxi small { font-size: 10px; letter-spacing: .08em; color: #8b8b8b; }
+  .proc.fxi b { max-width: 100%; font-size: 13px; color: #e8e8e8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sends .empty2 { width: 300px; display: grid; place-items: center; color: #9a9a9a; font-size: 15px; padding: 20px; text-align: center; background: #1b1b1b; }
 
   /* FX (réplica do Supermassive) */
@@ -655,8 +661,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const unesc = s => s.replace(/\\(.)/g, (_, c) => c === "n" ? "\n" : c === "t" ? "\t" : c);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const FX_NAME_RE = /rev|verb|delay|dly|eco|echo|fx|efeito/i;   // AUX com esses nomes ganham botão EDIT (como FX1/FX2 da TF)
-let auxNames = new Set();   // 01V96: os AUX 1-8 fazem o papel dos buses de efeito/monitor (tracks 33-40 do servidor)
-const isFxBus = name => auxNames.has(name) || FX_BUS_NAMES.includes(name.toUpperCase());
+// FX = AUX que a própria 01V96 manda pra um efeito interno (patch de entrada do EFFECT 1-4).
+// Sem essa informação (servidor antigo, nenhum efeito patchado), cai no nome do AUX (REVERB, DELAY…).
+const fxKnown = () => tracks.some(t => t.fxn > 0);
+const isFx = t => t.num > 32 && t.num <= 40 && (fxKnown() ? t.fxn > 0 : FX_NAME_RE.test(t.name));
 const isChannel = name => /^\d+\s*-/.test(name);
 const hold = key => { touching[key] = Date.now() + 900; };
 const held = key => (touching[key] || 0) > Date.now();
@@ -705,7 +713,7 @@ function nameInfo(t) {
   if (t === master) return { cn: "ST", nn: "Stereo" };
   const m = /^(\d+)\s*-\s*(.*)$/.exec(t.name);
   if (m) return { cn: "CH " + m[1], nn: m[2] || t.name };
-  return { cn: isFxBus(t.name) ? "AUX" : "", nn: t.name };
+  return { cn: t.num > 32 ? "AUX" : "", nn: t.name };
 }
 const nnClass = s => s.length > 9 ? "s2" : s.length > 6 ? "s1" : "";
 let toastT = 0;
@@ -789,7 +797,7 @@ function parse(text) {
     switch (tok[0]) {
       case "TRANSPORT": transport = { state: +tok[1], pos: tok[4] }; break;
       case "TRACK": {
-        const t = { num: +tok[1], name: tok[2], flags: +tok[3], vol: +tok[4], pan: +tok[5], width: +tok[8], peak: +tok[6], sendcnt: +tok[10], recvcnt: +tok[11], color: +tok[13] };
+        const t = { num: +tok[1], name: tok[2], flags: +tok[3], vol: +tok[4], pan: +tok[5], width: +tok[8], peak: +tok[6], sendcnt: +tok[10], recvcnt: +tok[11], color: +tok[13], fxn: +tok[9] || 0, fxname: tok[14] || "" };
         if (t.num === 0) master = t; else nt.push(t);
         break;
       }
@@ -805,7 +813,7 @@ function parse(text) {
       }
     }
   }
-  if (nt.length) { tracks = nt; auxNames = new Set(nt.filter(t => t.num > 32).map(t => t.name)); }
+  if (nt.length) tracks = nt;
 }
 const hexBands = s => { const a = new Float32Array(61); for (let k = 0; k < 61; k++) a[k] = parseInt(s.substr(2 * k, 2), 16) / 2 - 120; return a; };
 function parseLines(s) {
@@ -1082,7 +1090,7 @@ function openStepper(valEl) {
   });
 }
 function openDestPop(anchor) {
-  openPop(`<div class="listpop">${fxBuses().map(d => `<button data-dest="${d.num}" class="${ui.dest === String(d.num) ? "sel" : ""}" style="--tc:${tcolor(d.color).c}"><span class="ic"></span>${esc(d.name)}</button>`).join("")}
+  openPop(`<div class="listpop">${tracks.filter(isAux).map(d => `<button data-dest="${d.num}" class="${ui.dest === String(d.num) ? "sel" : ""}" style="--tc:${tcolor(d.color).c}"><span class="ic"></span>${esc(d.name)}</button>`).join("")}
     ${ui.dest ? `<button data-dest="">Exit (sair dos envios)</button>` : ""}</div>`, anchor, "above");
 }
 function openUtility() {
@@ -1104,6 +1112,7 @@ document.addEventListener("click", e => {
   const nl = e.target.closest(".st .nl");
   if (nl) {
     const st = nl.closest(".st");
+    if (st.closest(".fxs")) { openFxEdit(+st.dataset.row); return; }   // tela FX: painel do efeito
     if (st.closest(".sends")) { ui.dest = st.dataset.row; ui.view = "home"; saveUi(); render(); return; }   // envio → SENDS ON FADER desse efeito
     const t = trackByNum(+st.dataset.row);   // toque no nome escolhe o canal das telas INPUT/EQ/GATE/COMP/SEND TO
     if (t && isChannel(t.name)) { ui.sel = String(t.num); lastPing = 0; saveUi(); render(); }
@@ -1134,7 +1143,9 @@ document.addEventListener("click", e => {
     return;
   }
   if (d.view) { ui.view = d.view; ui.types = false; lastPing = 0; saveUi(); render(); return; }
-  if (d.edit) { ui.view = "fx"; ui.fxBus = d.edit; ui.types = false; saveUi(); render(); return; }
+  if (d.edit) { ui.view = "fx"; ui.fxBus = d.edit; ui.types = false; saveUi(); render(); openFxEdit(+d.edit); return; }
+  if (d.fxsends) { closePop(); ui.view = "home"; ui.dest = d.fxsends; saveUi(); render(); return; }
+  if (d.fxeq) { closePop(); ui.sel = d.fxeq; ui.view = "eq"; lastPing = 0; saveUi(); render(); return; }
   if (d.fxbus) { ui.fxBus = d.fxbus; ui.types = false; saveUi(); render(); return; }
   if (d.chstep) { stepSel(+d.chstep); return; }
   if (d.blk !== undefined) { if (ui.aba !== -1) { ui.aba = -1; $("#details")._start = undefined; } ui.start = clamp(+d.blk * BLOCK, 0, Math.max(0, chans().length - nStrips)); ui.view = "home"; saveUi(); render(); return; }
@@ -1208,7 +1219,7 @@ document.addEventListener("click", e => {
 addEventListener("resize", () => { for (const k in sig) sig[k] = ""; gW = gH = 0; render(); });
 
 // ---------- dados derivados ----------
-function fxBuses() { return tracks.filter(t => isFxBus(t.name) || fxState.fx.some(f => f.t === t.num)); }
+function fxBuses() { return tracks.filter(isFx); }
 function chans() { return tracks.filter(t => isChannel(t.name)); }
 const isAux = t => t.num > 32 && t.num <= 40;
 const selable = t => isChannel(t.name) || isAux(t);   // dá pra abrir nas telas de canal (AUX: só o EQ do master)
@@ -1255,12 +1266,12 @@ async function abaDelete(el, b) {
 function sendTo(t, destNum) { for (let y = 0; y < t.sendcnt; y++) { const s = sends[t.num + "." + y]; if (s && s.other === destNum) return s; } return null; }
 function fxSendsOf(t) {
   const out = [];
-  for (let y = 0; y < t.sendcnt; y++) { const s = sends[t.num + "." + y], dst = s && trackByNum(s.other); if (dst && isFxBus(dst.name)) out.push({ ...s, dst }); }
+  for (let y = 0; y < t.sendcnt; y++) { const s = sends[t.num + "." + y], dst = s && trackByNum(s.other); if (dst && isFx(dst)) out.push({ ...s, dst }); }
   return out;
 }
 function cycleProc() {
   const b = fxBuses(); if (!b.length) return;
-  const k = b.findIndex(x => String(x.num) === ui.proc);
+  const k = Math.max(0, b.findIndex(x => String(x.num) === ui.proc));   // sem escolha ainda: a tela mostra o 1º, então o toque vai pro 2º
   ui.proc = String(b[(k + 1) % b.length].num); saveUi(); sig.details = ""; render();
 }
 function selTrack() {
@@ -1322,7 +1333,7 @@ function stripHTML(t, o = {}) {
   const key = o.send ? `snd${t.num}.${o.send.y}` : `v${t.num}`;
   const attrs = o.send ? `data-k="send" data-t="${t.num}" data-y="${o.send.y}"` : `data-k="vol" data-t="${t.num}"`;
   const plateColor = o.plate || tc.c;
-  const proc = o.noProc ? "" : (o.master || o.blankProc) ? `<div class="proc blank">${o.master ? `<div class="dots"><i class="cur"></i><i></i><i></i></div>` : ""}</div>` : procHTML(t);
+  const proc = o.noProc ? "" : o.fxInfo ? `<div class="proc blank fxi"><small>${t.fxn ? "EFFECT " + t.fxn : "EFEITO"}</small><b>${esc(t.fxname || "—")}</b></div>` : (o.master || o.blankProc) ? `<div class="proc blank">${o.master ? `<div class="dots"><i class="cur"></i><i></i><i></i></div>` : ""}</div>` : procHTML(t);
   const pan = o.master ? `<div class="pan"><span class="pl">BAL</span>${PAN_SVG}</div>`
     : o.plateName || isAux(t) ? "" : `<div class="pan" data-k="pan" data-key="pan${t.num}" data-panopen="${t.num}" role="button" aria-label="Pan: abrir o canal"><span class="pl">C</span>${PAN_SVG}</div>`;
   const icon = o.master ? ICON.spk : o.plateName || isAux(t) ? busIcon(plateColor) : ICON.mic;
@@ -1399,7 +1410,7 @@ function renderToolbar() {
     }
     const tab = (v, label, cls = "") => `<button class="tab ${cls}${ui.view === v ? " lit" : ""}" data-view="${v}">${WM[v]}<span>${label}</span></button>`;
     $("#tabs").innerHTML = tab("home", "HOME", "home") + tab("input", "INPUT") + tab("eq", "EQ") + tab("gate", "GATE") + tab("comp", "COMP") + tab("send", "SEND TO") + tab("fx", "FX", "fxtab");
-    $("#edits").innerHTML = buses.filter(b => FX_NAME_RE.test(b.name)).map(b => `<div><span class="pill">${esc(b.name)}</span><button data-edit="${b.num}" class="${ui.view === "fx" && ui.fxBus === String(b.num) ? "lit" : ""}">EDIT</button></div>`).join("");
+    $("#edits").innerHTML = buses.map(b => `<div><span class="pill">${esc(b.name)}</span><button data-edit="${b.num}" class="${ui.view === "fx" && ui.fxBus === String(b.num) ? "lit" : ""}">EDIT</button></div>`).join("");
   }
   for (const el of $$("[data-pos]")) { const p = transport.pos || "--"; if (el.textContent !== p) el.textContent = p; }
   $$('[data-act="play"]').forEach(el => el.classList.toggle("lit", transport.state === 1 || transport.state === 5));
@@ -1417,7 +1428,7 @@ function renderBlocks() {
       const part = list.slice(b * BLOCK, b * BLOCK + BLOCK);
       html += `<button class="blk" data-blk="${b}"><span class="bars">${part.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">${esc(nameInfo(part[0]).cn.toLowerCase().replace(" ", ""))}</span></button>`;
     }
-    if (buses.length) html += `<button class="blk" data-edit="${buses[0].num}"><span class="bars">${buses.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">FX</span></button>`;
+    if (buses.length) html += `<button class="blk" data-view="fx"><span class="bars">${buses.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">FX</span></button>`;
     if (master) html += `<button class="blk" data-view="home"><span class="bars"><i data-t="0"><b></b><u></u></i><i data-t="0"><b></b><u></u></i></span><span class="bl">Stereo</span></button>`;
     const auxs = tracks.filter(isAux);
     if (auxs.length) html += `<button class="blk cus" data-aba="${AUX_ABA}"><span class="bars">${auxs.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">AUX</span></button>`;
@@ -1469,9 +1480,9 @@ function renderDetails() {
   if (ui.dest && !dest && tracks.length) ui.dest = "";
   const items = list.map(t => {
     const s = dest ? sendTo(t, dest.num) : null;
-    return { t, o: { send: s, dis: !!dest && !s, blankProc: isAux(t) } };
+    return { t, o: { send: s, dis: !!dest && !s, blankProc: isAux(t), fxInfo: isAux(t) && t.fxn > 0 } };
   });
-  const s = [ui.dest, ui.proc, innerHeight > 560, items.map(({ t, o }) => t.num + t.name + t.color + (o.send ? "s" + o.send.y : "") + (o.dis ? "d" : "") + ":" + fxSendsOf(t).map(x => x.y + "." + x.other).join(",")).join("|")].join("#");
+  const s = [ui.dest, ui.proc, innerHeight > 560, items.map(({ t, o }) => t.num + t.name + t.color + t.fxname + (o.send ? "s" + o.send.y : "") + (o.dis ? "d" : "") + ":" + fxSendsOf(t).map(x => x.y + "." + x.other).join(",")).join("|")].join("#");
   if (s !== sig.details) {
     sig.details = s;
     box.innerHTML = items.length ? items.map(({ t, o }) => stripHTML(t, o)).join("")
@@ -1497,7 +1508,7 @@ $("#details").addEventListener("scroll", () => {
   if (!box._raf) box._raf = requestAnimationFrame(() => { box._raf = 0; renderDetails(); });
 }, { passive: true });
 function renderOverview() {
-  const ca = curAba(), dests = fxBuses().filter(d => !ca || ca.aux.includes(d.num)), dest = ui.dest ? trackByNum(+ui.dest) : null, ost = dest || master;
+  const ca = curAba(), dests = tracks.filter(isAux).filter(d => !ca || ca.aux.includes(d.num)), dest = ui.dest ? trackByNum(+ui.dest) : null, ost = dest || master;
   const s = [ui.dest, dests.map(d => d.num + d.name + d.color).join(","), ost ? ost.num + ost.name : "", innerHeight > 560].join("#");
   if (s !== sig.over) {
     sig.over = s;
@@ -2007,31 +2018,32 @@ function genericPanelHTML(f) {
   return `<div class="vgen"><div class="vtop"><div class="vlogo"><b>${esc(fxShort(f.name))}</b></div><div class="vright"><button class="vbtn" data-bypass="${f.t}.${f.f}">BYPASS</button></div></div>
     <div class="vrow">${ps.map(p => pkHTML(fmtKey(f, p), p.name.toUpperCase(), p.opts ? `data-n="${p.opts.length}"` : "")).join("")}</div></div>`;
 }
-function renderFx(cs) {
+// ---------- FX: faders dos AUX que vão pros efeitos da 01V96; tocar no nome abre o painel do efeito ----------
+function renderFx() {
   const box = $("#v-fx"), buses = fxBuses();
-  if (!buses.some(b => String(b.num) === ui.fxBus) && buses.length) ui.fxBus = String(buses[0].num);
-  const bus = trackByNum(+ui.fxBus), f = curFx();
-  const s = [ui.fxBus, buses.map(b => b.num + b.name + b.color).join(","), ui.types, cs === "bridge", f ? f.name + ":" + f.params.map(p => p.i + p.name + (p.opts ? p.opts.length : "")).join(",") : "none"].join("#");
+  const s = ["fx", buses.map(b => b.num + b.name + b.color + b.fxn + b.fxname).join(","), fxKnown()].join("#");
   if (s !== sig.fx) {
     sig.fx = s;
-    if (!bus) { box.innerHTML = `<div class="chmsg">Nenhum bus de efeito (ROOM, VERB, DELAY…) no projeto.</div>`; return; }
-    box.innerHTML = `<div class="ch-h"><div class="bust">${buses.map(b => `<button data-fxbus="${b.num}" class="${String(b.num) === ui.fxBus ? "lit" : ""}" style="--tc:${tcolor(b.color).c}"><i></i>${esc(b.name)}</button>`).join("")}</div></div>
-      <div class="ch-b"><div class="fxw"><div class="fxsc">${f ? (isSM(f) ? smPanelHTML(f) : genericPanelHTML(f)) : `<div class="chmsg">${cs === "bridge" ? "A ponte dos plugins não está respondendo." : "Os efeitos internos da 01V96 ainda não aparecem aqui. O fader ao lado é o master deste AUX."}</div>`}</div></div></div>
-      ${rpHTML(bus)}`;
+    box.innerHTML = `<div class="ch-h"><div class="tpill fxhd">${WM.fx}<span>FX</span></div><span class="fxhint">Toque no nome pra ver o efeito</span></div>
+      <div class="ch-b">${buses.length ? `<div class="sends fxs">${buses.map(b => stripHTML(b, { fxInfo: true, noSel: true })).join("")}</div>`
+        : `<div class="chmsg">Nenhum AUX está indo pra um efeito da 01V96.<br>Na mesa, ligue um AUX na entrada do efeito (EFFECT → INPUT PATCH).</div>`}</div>`;
   }
-  if (!bus) return;
-  updateStrip(box.querySelector(".rp .st"), bus, { noSel: true });
-  if (!f) return;
-  syncEnable(box, f);
-  const sync = pByName(f, "DelaySync"), mode = pByName(f, "Mode");
-  const sf = box.querySelector("[data-syncfmt]"); if (sf && sync && sf.textContent !== sync.fmt) sf.textContent = sync.fmt;
-  const mf = box.querySelector("[data-modefmt]"); if (mf && mode && mf.textContent !== mode.fmt) mf.textContent = mode.fmt;
-  syncParams(box, f);
-  if (isSM(f)) {
-    const ms = !sync || /^(ms|msec|free)/i.test(sync.fmt);
-    const a = box.querySelector('[data-dl="ms"]'), b = box.querySelector('[data-dl="note"]');
-    if (a && b) { a.classList.toggle("hidden", !ms); b.classList.toggle("hidden", ms); }
-  }
+  for (const b of buses) updateStrip(box.querySelector(`.fxs .st[data-row="${b.num}"]`), b, { noSel: true });
+}
+function openFxEdit(num) {
+  closePop();
+  const t = trackByNum(num); if (!t) return;
+  const n = chans().filter(c => { const s = sendTo(c, num); return s && !(s.flags & 8) && s.vol > 0.001; }).length;
+  const el = document.createElement("div");
+  el.className = "util";
+  el.innerHTML = `<button class="x" data-uclose="1" aria-label="Fechar">×</button><h3>${esc(t.name)}</h3>
+    <div class="row">Efeito da mesa<b>${t.fxn ? "EFFECT " + t.fxn : "—"}</b></div>
+    <div class="row">Programa<b>${esc(t.fxname || "—")}</b></div>
+    <div class="row">Canais mandando pra ele<b>${n}</b></div>
+    <div class="row">Envios dos canais nos faders<button data-fxsends="${num}">Mostrar na HOME</button></div>
+    <div class="row">EQ do master<button data-fxeq="${num}">Abrir EQ</button></div>
+    <div class="row">Trocar o programa (Hall, Plate, Delay…)<b class="bad">Em breve</b></div>`;
+  pop = el; el._anchor = null; document.body.appendChild(el);
 }
 function openSyncPop(btn) {
   const f = curFx(), p = f && pByName(f, "DelaySync"); if (!p) return;

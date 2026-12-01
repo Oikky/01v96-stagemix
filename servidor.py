@@ -35,6 +35,9 @@ DEFAULTS = {
 for _a in range(1, 9):
     DEFAULTS.update({"send%d.on" % _a: 1, "send%d.pre" % _a: 0, "send%d.level" % _a: 0})
 DEFAULTS.update({"aux." + k: v for k, v in DEFAULTS.items() if k.startswith("eq.")})
+DEFAULTS.update({"fx.in%d" % i: 0 for i in range(8)})
+DEFAULTS.update({"fx.title%d" % i: 32 for i in range(16)})
+NFX = 4   # efeitos internos da 01V96
 
 
 def idx(n):
@@ -162,6 +165,12 @@ class Mixer:
             self._burst(msgs)
             if full:
                 msgs = [Y.request(d, "scene.title%d" % i, 0) for i in range(16)]
+                # efeitos: qual AUX entra em cada um e o nome do programa. A planilha não deixa claro se o
+                # efeito vem no canal (índice = entrada L/R) ou no índice (0-7, canal 0): pede os dois jeitos.
+                for e in range(NFX):
+                    msgs += [Y.request(d, "fx.in%d" % i, e) for i in (0, 1)]
+                    msgs += [Y.request(d, "fx.title%d" % i, e) for i in range(16)]
+                msgs += [Y.request(d, "fx.in%d" % i, 0) for i in range(2, 8)]
                 for c in chs:
                     msgs += [Y.request(d, "ch.name%d" % i, c) for i in range(20)]
                 for a in range(NAUX):
@@ -204,6 +213,20 @@ class Mixer:
             last_focus = cur
             time.sleep(0.25)
 
+    def fx_of_aux(self):
+        """{AUX 0-7: efeito 1-4} pelo patch de entrada dos efeitos internos"""
+        out = {}
+        for ch, idxs in [(e, (0, 1)) for e in range(NFX)] + [(0, range(2, 8))]:
+            for i in idxs:
+                v = self.get("fx.in%d" % i, ch)
+                if 1 <= v <= 8:   # valor 1-8 = AUX1-8 (o resto é insert, outro efeito ou nada)
+                    out.setdefault(v - 1, min(NFX, ch + i // 2 + 1))
+        return out
+
+    def fx_title(self, e):
+        with self.lock:
+            return "".join(chr(self.v.get(("fx.title%d" % i, e), 32)) for i in range(16)).strip()
+
     def meter(self, g, p, ch, peak=False):
         with self.lock:
             m = self.meters.get((g, p, ch))
@@ -238,6 +261,10 @@ class Sim01V96:
         for a, nm in enumerate(["MON 1", "MON 2", "MON 3", "IN EAR", "REVERB", "DELAY", "AUX7", "AUX8"]):
             self._name("aux", a, nm)
             self.v[("aux.fader", a)] = 823
+        for e, (aux, title) in enumerate([(5, "Reverb Hall"), (6, "Mono Delay")]):   # REVERB -> EFFECT 1, DELAY -> EFFECT 2
+            self.v[("fx.in0", e)] = self.v[("fx.in1", e)] = aux
+            for i, letter in enumerate(title.ljust(16)):
+                self.v[("fx.title%d" % i, e)] = ord(letter)
         for i, ch_ in enumerate("CULTO DOMINGO".ljust(16)):
             self.v[("scene.title%d" % i, 0)] = ord(ch_)
         self.regs = {}
@@ -320,7 +347,7 @@ def aux_name(a):
     return MIX.name_of("aux", a - 1) or "AUX%d" % a
 
 
-def track_line(num):
+def track_line(num, fxmap=None):
     g = MIX.get
     if num == 0:
         vol, on, pan, name, color = Y.fader_to_lin(g("st.fader", 0), True), g("st.on", 0), g("st.bal", 0), "MASTER", 0
@@ -336,10 +363,14 @@ def track_line(num):
         vol, on, pan, name, color = Y.fader_to_lin(g("aux.fader", a), True), g("aux.on", a), 0, aux_name(a + 1), AUX_COLORS[a] | 0x1000000
         pk = MIX.meter(2, 0, a)
         flags, sendcnt = 0, 0
+    fx, fxname = 0, ""   # AUX que entra num efeito interno: número do efeito (1-4) e nome do programa
+    if num > NCH:
+        fx = (fxmap if fxmap is not None else MIX.fx_of_aux()).get(num - AUX0 - 1, 0)
+        fxname = MIX.fx_title(fx - 1) if fx else ""
     if not on:
         flags |= 8
     pk = int(round(max(-150, pk) * 10))
-    return "\t".join(map(str, ["TRACK", num, clean(name), flags, "%.6f" % vol, "%.6f" % (pan / 63), pk, pk, "1.000000", 0, sendcnt, 0, 0, color]))
+    return "\t".join(map(str, ["TRACK", num, clean(name), flags, "%.6f" % vol, "%.6f" % (pan / 63), pk, pk, "1.000000", fx, sendcnt, 0, 0, color, clean(fxname)]))
 
 
 # ----- "plugins" do canal: GATE, EQ e COMP da própria 01V96 -----
@@ -491,7 +522,8 @@ def toggle(name, ch):
 def handle(cmd):
     parts = cmd.split("/")
     if cmd == "TRACK":
-        return "\n".join(track_line(n) for n in range(0, NCH + NAUX + 1))
+        fxmap = MIX.fx_of_aux()
+        return "\n".join(track_line(n, fxmap) for n in range(0, NCH + NAUX + 1))
     if cmd == "TRANSPORT":
         t = "".join(MIX.title).strip()
         lbl = ("%02d " % MIX.scene if MIX.scene else "") + (t or "--")
