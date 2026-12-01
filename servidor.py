@@ -35,7 +35,7 @@ DEFAULTS = {
 for _a in range(1, 9):
     DEFAULTS.update({"send%d.on" % _a: 1, "send%d.pre" % _a: 0, "send%d.level" % _a: 0})
 DEFAULTS.update({"aux." + k: v for k, v in DEFAULTS.items() if k.startswith("eq.")})
-DEFAULTS.update({"fx.in%d" % i: 0 for i in range(8)})
+DEFAULTS.update({"fx.in%d" % i: 0 for i in range(2)})
 DEFAULTS.update({"fx.title%d" % i: 32 for i in range(16)})
 NFX = 4   # efeitos internos da 01V96
 
@@ -168,12 +168,10 @@ class Mixer:
             self._burst(msgs)
             if full:
                 msgs = [Y.request(d, "scene.title%d" % i, 0) for i in range(16)]
-                # efeitos: qual AUX entra em cada um e o nome do programa. A planilha não deixa claro se o
-                # efeito vem no canal (índice = entrada L/R) ou no índice (0-7, canal 0): pede os dois jeitos.
+                # efeitos: qual AUX entra em cada um (canal = efeito, índice 0/1 = entrada; conferido na mesa) e o programa
                 for e in range(NFX):
                     msgs += [Y.request(d, "fx.in%d" % i, e) for i in (0, 1)]
                     msgs += [Y.request(d, "fx.title%d" % i, e) for i in range(16)]
-                msgs += [Y.request(d, "fx.in%d" % i, 0) for i in range(2, 8)]
                 for c in chs:
                     msgs += [Y.request(d, "ch.name%d" % i, c) for i in range(20)]
                 for a in range(NAUX):
@@ -219,11 +217,11 @@ class Mixer:
     def fx_of_aux(self):
         """{AUX 0-7: efeito 1-4} pelo patch de entrada dos efeitos internos"""
         out = {}
-        for ch, idxs in [(e, (0, 1)) for e in range(NFX)] + [(0, range(2, 8))]:
-            for i in idxs:
-                v = self.get("fx.in%d" % i, ch)
+        for e in range(NFX):
+            for i in (0, 1):
+                v = self.get("fx.in%d" % i, e)
                 if 1 <= v <= 8:   # valor 1-8 = AUX1-8 (o resto é insert, outro efeito ou nada)
-                    out.setdefault(v - 1, min(NFX, ch + i // 2 + 1))
+                    out.setdefault(v - 1, e + 1)
         return out
 
     def fx_title(self, e):
@@ -602,7 +600,7 @@ def diag_text():
     with MIX.lock:
         got = {k: MIX.v.get(k) for k in MIX.got if k[0].startswith("fx.in")}
     for e in range(NFX):
-        ins = ["fx.in%d=%s" % (i, got.get(("fx.in%d" % i, e), "-")) for i in ((0, 1) if e else range(8))]
+        ins = ["fx.in%d=%s" % (i, got.get(("fx.in%d" % i, e), "-")) for i in (0, 1)]
         out.append("  EFFECT %d (canal %d): %s | programa: %s" % (e + 1, e, " ".join(ins), MIX.fx_title(e) or "-"))
     fxm = MIX.fx_of_aux()
     out.append("  AUX que a página trata como FX: %s" % (", ".join("AUX%d -> EFFECT %d" % (a + 1, e) for a, e in sorted(fxm.items())) or "nenhum (usa o nome do AUX)"))

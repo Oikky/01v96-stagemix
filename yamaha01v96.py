@@ -54,7 +54,7 @@ for a in range(1, 9):   # envios dos canais pros AUX 1-8
     P["send%d.level" % a] = (U, 1, 0x23, 3 * (a - 1) + 2, 0, 1023)
 for k in [k for k in P if k.startswith("eq.")]:   # EQ do master dos AUX: mesmo formato do EQ do canal, elemento 3C
     P["aux." + k] = P[k][:2] + (0x3C,) + P[k][3:]
-for i in range(8):   # entrada dos efeitos internos (tabela PRM #21): 0 = nada, 1-8 = AUX1-8; canal = efeito 1-4
+for i in range(2):   # entrada dos efeitos internos (tabela PRM #21): 0 = nada, 1-8 = AUX1-8; canal = efeito 1-4
     P["fx.in%d" % i] = (D, 2, 0x03, i, 0, 154)
 for i in range(16):  # nome do programa do efeito atual (ex.: "Reverb Hall"); canal = efeito 1-4
     P["fx.title%d" % i] = (U, 1, 0x58, i, 32, 122)

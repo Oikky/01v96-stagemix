@@ -68,8 +68,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   Tracks 33-40 viram "canal" com um plugin só (EQ). Tocar no nome do AUX (faixa da direita no modo SEND) abre o EQ.
 - FX = AUX que a mesa manda pra um efeito interno: lido do EFFECT INPUT PATCH (modelo 0D, tipo 02, elemento 03,
   tabela PRM #21: 1-8 = AUX1-8) e o nome do programa do efeito (7F/01/58, índices 0-15). Vai no TRACK do AUX
-  (campo 9 = efeito 1-4, campo 14 = nome). A planilha não deixa claro se o efeito é o canal ou o índice 0-7:
-  o servidor pede os dois jeitos. CONFERIR NA MESA REAL no /diag (linhas `fx.in`). Sem patch, cai no nome do AUX.
+  (campo 9 = efeito 1-4, campo 14 = nome). Canal = efeito (0-3), índice 0/1 = entrada. CONFERIDO na mesa real
+  (2026-12-01: EFFECT 2-4 <- AUX2-4, programas certos). Sem patch, cai no nome do AUX. Seção "efeitos" no /diag.
 - Tela FX: faders dos AUX de efeito; tocar no nome abre painel (efeito, programa, envios na HOME, EQ).
   Trocar o programa do efeito (library recall) AINDA NÃO: o elemento de library (0D/04/0A-0D, índice 4 =
   Store/Recall/Undo/Clear) não diz qual é a library de efeito; errar pode GRAVAR por cima de um preset. Testar com cuidado.
