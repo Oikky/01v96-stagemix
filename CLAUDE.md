@@ -43,6 +43,10 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Fluxo: o usuário edita no PC dele, faz commit e push; no PC da igreja roda `ATUALIZAR.bat`
   (git fetch + reset --hard origin/main, guarda mudanças locais em `git stash`, reinicia o servidor).
   Atalhos "Atualizar 01V96 StageMix" na área de trabalho e no menu Iniciar (via `cmd.exe /c`, pra poder fixar).
+- Atualização automática: o servidor, quando roda pelo `INICIAR AUTOMATICO.bat` (confere o processo pai), faz
+  `git fetch` a cada 5 min; se `origin/main` estiver à frente (só anda pra frente) e ninguém pediu nada à página
+  há 10 min, faz stash + reset --hard e sai; o .bat liga de novo em 15 s. A página olha `/versao` a cada 20 s e
+  recarrega sozinha quando muda. Estado no /diag ("versão | atualização automática").
 - Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
 - Claude: `git pull` antes de começar a mexer; toda mudança aprovada vira commit + `git push origin main`
   (permissões em `.claude\settings.json`, sem pedir confirmação).
@@ -73,6 +77,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Tela FX: faders dos AUX de efeito; tocar no nome abre painel (efeito, programa, envios na HOME, EQ).
   Trocar o programa do efeito (library recall) AINDA NÃO: o elemento de library (0D/04/0A-0D, índice 4 =
   Store/Recall/Undo/Clear) não diz qual é a library de efeito; errar pode GRAVAR por cima de um preset. Testar com cuidado.
+  Passo 1 (feito): só PEDIDOS de leitura de `lib0A`-`lib14` (índices 0-5) e `fx.tipo` (7F/01/58 índice 0x31), seção
+  "biblioteca" no /diag. Próximo: mexer num efeito/library NA MESA e ver qual número muda, antes de mandar qualquer change.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 Limites da mesa: sem RTA (a 01V96 não manda áudio), sem ganho analógico/phantom por MIDI.

@@ -2057,6 +2057,14 @@ function openSyncPop(btn) {
 pollLoop();
 slowLoop();
 loadAbas(); setInterval(() => { if (!pop) loadAbas(); }, 15000);   // abas mudadas em outro aparelho aparecem aqui também
+// servidor atualizado pelo GitHub: recarrega a página pra pegar a versão nova (só sem dedo na tela e sem janela aberta)
+let versao = "";
+setInterval(async () => {
+  try {
+    const v = (await (await fetch("/versao", { cache: "no-store" })).text()).trim();
+    if (!versao) versao = v; else if (v && v !== versao && !drag && !pop) location.reload();
+  } catch (e) {}
+}, 20000);
 setInterval(() => { if (!busy) render(); }, 1000);
 </script>
 </body>

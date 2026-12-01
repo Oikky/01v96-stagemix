@@ -58,6 +58,13 @@ for i in range(2):   # entrada dos efeitos internos (tabela PRM #21): 0 = nada, 
     P["fx.in%d" % i] = (D, 2, 0x03, i, 0, 154)
 for i in range(16):  # nome do programa do efeito atual (ex.: "Reverb Hall"); canal = efeito 1-4
     P["fx.title%d" % i] = (U, 1, 0x58, i, 32, 122)
+P["fx.tipo"] = (U, 1, 0x58, 0x31, 0, 67)   # parece ser o tipo do efeito (0-67); só leitura, pra descobrir
+# Controles de biblioteca (0D/04/0A-14): índice 4 = Store/Recall/Undo/Clear. SÓ LEITURA (pedido), nunca mandar change:
+# errar o número aqui pode GRAVAR por cima de um preset da mesa.
+LIB_EL = range(0x0A, 0x15)
+for el in LIB_EL:
+    for i in range(6):
+        P["lib%02X.%d" % (el, i)] = (D, 4, el, i, 0, 255)
 for i in range(16):   # título da cena atual (edit buffer)
     P["scene.title%d" % i] = (U, 1, 0x01, i, 32, 122)
 NAME_EL = {"ch": 0x04, "aux": 0x10, "st": 0x12}   # nomes: modelo 0D, tipo 02, índice 0-3 curto, 4-19 longo

@@ -6,7 +6,7 @@
 #   python servidor.py --simular    -> mesa de mentira (pra testar sem a mesa)
 #   python servidor.py --listar     -> mostra as portas MIDI
 #   python servidor.py --porta 8096 --midi "01V96"
-import http.server, socketserver, urllib.parse, threading, time, math, random, json, os, sys, socket, argparse
+import http.server, socketserver, urllib.parse, threading, time, math, random, json, os, sys, socket, argparse, subprocess, shutil
 from collections import deque
 import yamaha01v96 as Y
 
@@ -172,6 +172,9 @@ class Mixer:
                 for e in range(NFX):
                     msgs += [Y.request(d, "fx.in%d" % i, e) for i in (0, 1)]
                     msgs += [Y.request(d, "fx.title%d" % i, e) for i in range(16)]
+                    msgs.append(Y.request(d, "fx.tipo", e))
+                # biblioteca: só pedidos de leitura, pra descobrir qual é a de efeitos (aparece no /diag)
+                msgs += [Y.request(d, "lib%02X.%d" % (el, i), 0) for el in Y.LIB_EL for i in range(6)]
                 for c in chs:
                     msgs += [Y.request(d, "ch.name%d" % i, c) for i in range(20)]
                 for a in range(NAUX):
@@ -602,11 +605,73 @@ def diag_text():
     for e in range(NFX):
         ins = ["fx.in%d=%s" % (i, got.get(("fx.in%d" % i, e), "-")) for i in (0, 1)]
         out.append("  EFFECT %d (canal %d): %s | programa: %s" % (e + 1, e, " ".join(ins), MIX.fx_title(e) or "-"))
+    out.append("  tipo (fx.tipo): " + "  ".join("EFFECT %d=%s" % (e + 1, MIX.v.get(("fx.tipo", e), "-")) for e in range(NFX)))
     fxm = MIX.fx_of_aux()
     out.append("  AUX que a página trata como FX: %s" % (", ".join("AUX%d -> EFFECT %d" % (a + 1, e) for a, e in sorted(fxm.items())) or "nenhum (usa o nome do AUX)"))
+    out += ["", "biblioteca (SÓ LEITURA, nada é gravado; índices 0-5, '-' = a mesa não respondeu):"]
+    with MIX.lock:
+        for el in Y.LIB_EL:
+            out.append("  %02X: %s" % (el, " ".join(str(MIX.v.get(("lib%02X.%d" % (el, i), 0), "-")) for i in range(6))))
+    out += ["", "versão: %s | atualização automática: %s" % (VERSAO[:7] or "?", AUTO["estado"])]
     out += ["", "mensagem f0 43 10 3e 0d 7f f7 recebida %d vezes (não mostrada abaixo)" % MIX.heartbeat]
     out += ["", "últimas mensagens:"] + ["  " + x for x in list(MIX.recent)[::-1]]
     return "\n".join(out)
+
+
+# ----- atualização automática pelo GitHub (só quando roda pelo INICIAR AUTOMATICO, no PC da igreja) -----
+GIT = shutil.which("git") or next((p for p in (r"C:\Program Files\Git\cmd\git.exe",) if os.path.exists(p)), None)
+LAST_USE = [0.0]            # hora do último pedido da página
+AUTO = {"estado": "desligada (só no INICIAR AUTOMATICO)"}
+IDLE_S, CHECK_S = 600, 300  # só atualiza com 10 min sem ninguém usando; confere o GitHub a cada 5 min
+
+
+def git(*args):
+    return subprocess.run([GIT, *args], cwd=HERE, capture_output=True, text=True, timeout=120,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+VERSAO = ""
+try:
+    VERSAO = git("rev-parse", "HEAD").stdout.strip() if GIT else ""
+except Exception:
+    pass
+
+
+def under_auto_loop():
+    """True se o pai é o INICIAR AUTOMATICO.bat (aí, ao sair, o .bat liga o servidor de novo em 15 s)"""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine" % os.getppid()],
+                           capture_output=True, text=True, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return "INICIAR AUTOMATICO" in r.stdout.upper()
+    except Exception:
+        return False
+
+
+def auto_update():
+    if not GIT or not under_auto_loop():
+        return
+    AUTO["estado"] = "ligada, conferindo o GitHub a cada 5 min"
+    time.sleep(60)
+    while True:
+        try:
+            if git("fetch", "-q", "origin").returncode == 0:
+                head, new = git("rev-parse", "HEAD").stdout.strip(), git("rev-parse", "origin/main").stdout.strip()
+                # só anda pra frente: se este PC tiver commit que não está no GitHub, não mexe
+                if head and new and head != new and git("merge-base", "--is-ancestor", head, new).returncode == 0:
+                    if time.time() - LAST_USE[0] > IDLE_S:
+                        log("Atualização: versão nova no GitHub (%s) e ninguém usando a página. Atualizando e reiniciando..." % new[:7])
+                        git("stash", "push", "-u", "-m", "mudancas locais antes de atualizar (automatico)")
+                        r = git("reset", "--hard", "origin/main")
+                        if r.returncode == 0:
+                            os._exit(0)   # o INICIAR AUTOMATICO liga de novo em 15 s, já com a versão nova
+                        log("Atualização falhou:", r.stderr.strip())
+                    elif AUTO["estado"] != "versão nova esperando ninguém usar a página":
+                        AUTO["estado"] = "versão nova esperando ninguém usar a página"
+                        log("Atualização: versão nova no GitHub (%s); espera 10 min sem ninguém usando a página." % new[:7])
+        except Exception as e:
+            log("Atualização automática:", e)
+        time.sleep(CHECK_S)
 
 
 ABAS = os.path.join(HERE, "abas.json")   # abas custom (fora do git: o ATUALIZAR.bat não mexe)
@@ -666,6 +731,7 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.startswith("/_/"):
+            LAST_USE[0] = time.time()
             out = []
             for c in self.path[3:].split(";"):
                 if not c:
@@ -687,6 +753,8 @@ class H(http.server.SimpleHTTPRequestHandler):
                 except FileNotFoundError:
                     body = "[]"
             return self._text(body, "application/json; charset=utf-8")
+        if self.path == "/versao":   # a página recarrega sozinha quando muda (servidor atualizado)
+            return self._text(VERSAO)
         if self.path.startswith("/diag"):
             return self._text(diag_text())
         p = self.path.split("?")[0]
@@ -754,6 +822,7 @@ def main():
                 threading.Thread(target=MIX.sync, daemon=True).start()
             time.sleep(10)
     threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=auto_update, daemon=True).start()
 
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True
