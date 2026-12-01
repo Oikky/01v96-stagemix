@@ -64,6 +64,7 @@ class Mixer:
         self.focus = {}        # canal (1..) -> hora do último pedido da página
         self.last_rx = 0
         self.rx_count = 0
+        self.heartbeat = 0     # quantas "f0 43 10 3e 0d 7f f7" chegaram
         self.recent = deque(maxlen=60)
         self.link = None
         self.sync_busy = False
@@ -103,7 +104,9 @@ class Mixer:
         self.last_rx = time.time(); self.rx_count += 1
         r = Y.parse(msg)
         if r is None:
-            if msg[:1] == b"\xF0" or (len(msg) and msg[0] & 0xF0 != 0xF0):
+            if msg == b"\xF0\x43\x10\x3E\x0D\x7F\xF7":   # a mesa manda isso sem parar (sinal de vida?): só conta, senão enche o /diag
+                self.heartbeat += 1
+            elif msg[:1] == b"\xF0" or (len(msg) and msg[0] & 0xF0 != 0xF0):
                 self.recent.append("?? " + msg.hex(" "))
             return
         if r[0] == "pc":
@@ -594,6 +597,16 @@ def diag_text():
         for k in sorted(MIX.meter_raw)[:80]:
             if MIX.meter_raw[k]:
                 out.append("  %d.%d.%d = 0x%04X -> %.1f dB" % (k[0], k[1], k[2] + 1, MIX.meter_raw[k], Y.meter_db(MIX.meter_raw[k])))
+    # efeitos: o que a mesa respondeu sobre a entrada de cada efeito (pra conferir o formato da planilha)
+    out += ["", "efeitos (entrada: 0 = nada, 1-8 = AUX1-8):"]
+    with MIX.lock:
+        got = {k: MIX.v.get(k) for k in MIX.got if k[0].startswith("fx.in")}
+    for e in range(NFX):
+        ins = ["fx.in%d=%s" % (i, got.get(("fx.in%d" % i, e), "-")) for i in ((0, 1) if e else range(8))]
+        out.append("  EFFECT %d (canal %d): %s | programa: %s" % (e + 1, e, " ".join(ins), MIX.fx_title(e) or "-"))
+    fxm = MIX.fx_of_aux()
+    out.append("  AUX que a página trata como FX: %s" % (", ".join("AUX%d -> EFFECT %d" % (a + 1, e) for a, e in sorted(fxm.items())) or "nenhum (usa o nome do AUX)"))
+    out += ["", "mensagem f0 43 10 3e 0d 7f f7 recebida %d vezes (não mostrada abaixo)" % MIX.heartbeat]
     out += ["", "últimas mensagens:"] + ["  " + x for x in list(MIX.recent)[::-1]]
     return "\n".join(out)
 
