@@ -35,6 +35,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Fluxo: o usuário edita no PC dele, faz commit e push; no PC da igreja roda `ATUALIZAR.bat`
   (git fetch + reset --hard origin/main, guarda mudanças locais em `git stash`, reinicia o servidor).
 - Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
+- Claude: `git pull` antes de começar a mexer; toda mudança aprovada vira commit + `git push origin main`
+  (permissões em `.claude\settings.json`, sem pedir confirmação).
 1. OK: porta MIDI achada sozinha ("Yamaha 01V96-1").
 2. OK: Fader Resolution HIGH (0-1023) confere (CH 0 dB = 1.0 na página, fader embaixo = 0). Não usar `--fader-low`.
 3. PENDENTE: GR do gate/comp.
