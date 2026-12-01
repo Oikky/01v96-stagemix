@@ -60,7 +60,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 
 ## Abas custom, PAN e EQ dos AUX (2026-12-01)
 - Abas custom: blocos depois do Stereo na barra de cima (+ cria; tocar de novo na aba aberta edita; também em UTILITY).
-  Cada aba = lista de canais + quais AUX aparecem na coluna SEND. Salvas no PC em `abas.json` (GET/POST `/abas`),
+  Cada aba = lista de canais + AUX escolhidos (viram faders do master depois dos canais e filtram a coluna SEND).
+  Aba fixa "AUX" (bloco antes das custom, `ui.aba = -2`): os 8 masters dos AUX como faders. Salvas no PC em `abas.json` (GET/POST `/abas`),
   fora do git (no `.gitignore`, então o `ATUALIZAR.bat` não apaga nem guarda no stash).
 - PAN na HOME só mostra; tocar nele abre o canal na tela INPUT (arrastar de lado ali passa os canais).
 - EQ do master dos AUX: elemento `0x3C` (mesmo formato do EQ do canal, `0x20`), chaves `aux.eq.*`.

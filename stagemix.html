@@ -1128,9 +1128,9 @@ document.addEventListener("click", e => {
   if (d.aba !== undefined) {
     if (d.aba === "new") { openAbaEditor(-1); return; }
     const k = +d.aba;
-    if (ui.aba === k && ui.view === "home") { openAbaEditor(k); return; }   // tocar de novo na aba aberta: editar
+    if (ui.aba === k && ui.view === "home") { if (k >= 0) openAbaEditor(k); return; }   // tocar de novo na aba aberta: editar (a AUX é fixa)
     ui.aba = k; ui.view = "home"; ui.start = 0; $("#details")._start = undefined; saveUi(); render();
-    toast(`${abas[k].nome} · toque de novo pra editar`);
+    if (k >= 0) toast(`${abas[k].nome} · toque de novo pra editar`);
     return;
   }
   if (d.view) { ui.view = d.view; ui.types = false; lastPing = 0; saveUi(); render(); return; }
@@ -1212,10 +1212,12 @@ function fxBuses() { return tracks.filter(t => isFxBus(t.name) || fxState.fx.som
 function chans() { return tracks.filter(t => isChannel(t.name)); }
 const isAux = t => t.num > 32 && t.num <= 40;
 const selable = t => isChannel(t.name) || isAux(t);   // dá pra abrir nas telas de canal (AUX: só o EQ do master)
-const curAba = () => ui.view === "home" ? abas[ui.aba] || null : null;
-function homeList() { const a = curAba(); return a ? a.canais.map(trackByNum).filter(Boolean) : chans(); }
+const AUX_ABA = -2;   // aba fixa com os masters dos AUX 1-8
+const curAba = () => ui.view !== "home" ? null : ui.aba === AUX_ABA ? { nome: "AUX", canais: [], aux: tracks.filter(isAux).map(t => t.num) } : abas[ui.aba] || null;
+// na aba: canais e depois os masters dos AUX escolhidos, como faders
+function homeList() { const a = curAba(); return a ? a.canais.concat(a.aux).map(trackByNum).filter(Boolean) : chans(); }
 async function loadAbas() {
-  try { const r = await fetch("/abas", { cache: "no-store" }); if (r.ok) { abas = await r.json(); abasLoaded = true; if (!abas[ui.aba]) ui.aba = -1; render(); } } catch (e) {}
+  try { const r = await fetch("/abas", { cache: "no-store" }); if (r.ok) { abas = await r.json(); abasLoaded = true; if (ui.aba >= 0 && !abas[ui.aba]) ui.aba = -1; render(); } } catch (e) {}
 }
 async function saveAbas(list) {
   const r = await fetch("/abas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(list) });
@@ -1232,7 +1234,7 @@ function openAbaEditor(k) {
   el.innerHTML = `<button class="x" data-uclose="1" aria-label="Fechar">×</button><h3>${k < 0 ? "NOVA ABA" : "EDITAR ABA"}</h3>
     <label class="row">Nome<input id="abaNome" maxlength="12" autocomplete="off" placeholder="ex.: VOZES" value="${esc(a.nome)}"></label>
     <div class="agh">CANAIS <button data-tgall="tgc">todos / nenhum</button></div><div class="agrid">${chans().map(t => tg(t, "data-tgc")).join("")}</div>
-    <div class="agh">AUX NA COLUNA SEND <button data-tgall="tga">todos / nenhum</button></div><div class="agrid">${tracks.filter(isAux).map(t => tg(t, "data-tga")).join("")}</div>
+    <div class="agh">AUX (FADER DO MASTER E COLUNA SEND) <button data-tgall="tga">todos / nenhum</button></div><div class="agrid">${tracks.filter(isAux).map(t => tg(t, "data-tga")).join("")}</div>
     <div class="acts">${k < 0 ? "<span></span>" : `<button class="del" data-abadel="1">Apagar aba</button>`}<button class="pri" data-abasave="1">Salvar</button></div>`;
   pop = el; el._anchor = null; document.body.appendChild(el);
 }
@@ -1323,12 +1325,12 @@ function stripHTML(t, o = {}) {
   const proc = o.noProc ? "" : (o.master || o.blankProc) ? `<div class="proc blank">${o.master ? `<div class="dots"><i class="cur"></i><i></i><i></i></div>` : ""}</div>` : procHTML(t);
   const pan = o.master ? `<div class="pan"><span class="pl">BAL</span>${PAN_SVG}</div>`
     : o.plateName || isAux(t) ? "" : `<div class="pan" data-k="pan" data-key="pan${t.num}" data-panopen="${t.num}" role="button" aria-label="Pan: abrir o canal"><span class="pl">C</span>${PAN_SVG}</div>`;
-  const icon = o.master ? ICON.spk : o.plateName ? busIcon(plateColor) : ICON.mic;
+  const icon = o.master ? ICON.spk : o.plateName || isAux(t) ? busIcon(plateColor) : ICON.mic;
   return `<div class="st${o.master ? " master" : ""}${o.dis ? " dis" : ""}" data-row="${o.row ?? t.num}" style="--tc:${plateColor}">
     ${proc}
     <div class="fz">
       <div class="oc"><button class="on" data-on="${o.send ? t.num + "." + o.send.y : t.num}">ON</button>
-      ${o.send ? `<button class="cue pre" disabled title="Pré/pós-fader: mude na mesa">PRE</button>` : `<button class="cue${o.master ? " ghost" : ""}" data-cue="${t.num}">CUE</button>`}</div>
+      ${o.send ? `<button class="cue pre" disabled title="Pré/pós-fader: mude na mesa">PRE</button>` : isAux(t) ? `<button class="cue ghost" disabled>CUE</button>` : `<button class="cue${o.master ? " ghost" : ""}" data-cue="${t.num}">CUE</button>`}</div>
       <div class="fd ctl${o.send ? " snd" : ""}" data-axis="y" data-key="${key}" ${attrs} style="${o.sc ? `--sc:${o.sc}` : ""}"><div class="mt"><b></b><i></i></div><div class="slot"><i></i></div><div class="cap"></div>${scaleHTML()}</div>
       <button class="val"></button>
     </div>
@@ -1406,7 +1408,7 @@ function renderToolbar() {
 function renderBlocks() {
   const box = $("#blocks"), list = chans(), buses = fxBuses();
   const nb = Math.ceil(list.length / BLOCK);
-  const s = list.map(t => t.num).join(",") + "|" + buses.map(b => b.num).join(",") + "|" + (master ? 1 : 0) + "|" + box.clientWidth + "|" + JSON.stringify(abas) + abasLoaded;
+  const s = list.map(t => t.num).join(",") + "|" + tracks.filter(isAux).map(t => t.num).join(",") + "|" + buses.map(b => b.num).join(",") + "|" + (master ? 1 : 0) + "|" + box.clientWidth + "|" + JSON.stringify(abas) + abasLoaded;
   if (s !== sig.blocks) {
     sig.blocks = s;
     box.querySelectorAll(".blk").forEach(x => x.remove());
@@ -1417,8 +1419,10 @@ function renderBlocks() {
     }
     if (buses.length) html += `<button class="blk" data-edit="${buses[0].num}"><span class="bars">${buses.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">FX</span></button>`;
     if (master) html += `<button class="blk" data-view="home"><span class="bars"><i data-t="0"><b></b><u></u></i><i data-t="0"><b></b><u></u></i></span><span class="bl">Stereo</span></button>`;
+    const auxs = tracks.filter(isAux);
+    if (auxs.length) html += `<button class="blk cus" data-aba="${AUX_ABA}"><span class="bars">${auxs.map(t => `<i data-t="${t.num}"><b></b><u></u></i>`).join("")}</span><span class="bl">AUX</span></button>`;
     // abas custom: como os bancos, com os medidores dos primeiros canais dela
-    abas.forEach((a, k) => { html += `<button class="blk cus" data-aba="${k}"><span class="bars">${a.canais.slice(0, BLOCK).map(n => `<i data-t="${n}"><b></b><u></u></i>`).join("")}</span><span class="bl">${esc(a.nome)}</span></button>`; });
+    abas.forEach((a, k) => { html += `<button class="blk cus" data-aba="${k}"><span class="bars">${a.canais.concat(a.aux).slice(0, BLOCK).map(n => `<i data-t="${n}"><b></b><u></u></i>`).join("")}</span><span class="bl">${esc(a.nome)}</span></button>`; });
     if (abasLoaded && abas.length < 20) html += `<button class="blk add" data-aba="new" aria-label="Nova aba custom"><svg viewBox="0 0 20 20"><path d="M10 3v14M3 10h14"/></svg></button>`;
     box.insertAdjacentHTML("beforeend", html);
     box._hlKey = "";
@@ -1465,7 +1469,7 @@ function renderDetails() {
   if (ui.dest && !dest && tracks.length) ui.dest = "";
   const items = list.map(t => {
     const s = dest ? sendTo(t, dest.num) : null;
-    return { t, o: { send: s, dis: !!dest && !s } };
+    return { t, o: { send: s, dis: !!dest && !s, blankProc: isAux(t) } };
   });
   const s = [ui.dest, ui.proc, innerHeight > 560, items.map(({ t, o }) => t.num + t.name + t.color + (o.send ? "s" + o.send.y : "") + (o.dis ? "d" : "") + ":" + fxSendsOf(t).map(x => x.y + "." + x.other).join(",")).join("|")].join("#");
   if (s !== sig.details) {
