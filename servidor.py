@@ -64,6 +64,7 @@ class Mixer:
         self.meter_hist = {}   # (grupo, ponto, canal) -> deque[(hora, dB)] últimos 300 ms
         self.meter_raw = {}    # pra tela de diagnóstico
         self.meter_regs = {}   # (grupo, ponto) -> (canal, quantidade, hora do pedido)
+        self.meter_stat = {}   # (grupo, ponto) -> [respostas, descartadas, hora da última, canais na última] (pro /diag)
         self.focus = {}        # canal (1..) -> hora do último pedido da página
         self.last_rx = 0
         self.rx_count = 0
@@ -120,9 +121,13 @@ class Mixer:
         if r[0] == "meter":
             _, g, p, ch0, vals = r
             reg = self.meter_regs.get((g, p))
-            if reg and len(vals) != reg[1]:
-                return   # resposta curta / eco do pedido
             now = time.time()
+            st = self.meter_stat.setdefault((g, p), [0, 0, 0.0, 0])
+            if reg and len(vals) != reg[1]:
+                st[1] += 1
+                return   # resposta curta / eco do pedido
+            st[0] += 1
+            st[2], st[3] = now, len(vals)
             with self.lock:
                 for k, raw in enumerate(vals):
                     key = (g, p, ch0 + k)
@@ -620,7 +625,15 @@ def diag_text():
            "ligação: %s" % ("simulador" if isinstance(MIX.link, Sim01V96) else "MIDI" if MIX.link else "nenhuma"),
            "mensagens recebidas da mesa: %d (última há %.1f s)" % (MIX.rx_count, now - MIX.last_rx if MIX.last_rx else -1),
            "parâmetros já lidos: %d" % len(MIX.got), "cena: %s %s" % (MIX.scene, "".join(MIX.title).strip()), "",
-           "medidores (grupo.ponto.canal = valor cru -> dB):"]
+           "medidores por pedido (grupo 0 = canais, 2 = AUX, 4 = Stereo):"]
+    with MIX.lock:
+        for (g, p), (c, cnt, _) in sorted(MIX.meter_regs.items()):
+            st = MIX.meter_stat.get((g, p), [0, 0, 0.0, 0])
+            raws = [MIX.meter_raw.get((g, p, c + k), 0) for k in range(cnt)]
+            top = max(raws) if raws else 0
+            out.append("  %d.%d canais %d-%d: %d respostas, %d descartadas, última há %s, %d valores, maior 0x%04X (%.1f dB)" % (
+                g, p, c + 1, c + cnt, st[0], st[1], "%.1f s" % (now - st[2]) if st[2] else "nunca", st[3], top, Y.meter_db(top)))
+    out += ["", "medidores com sinal (grupo.ponto.canal = valor cru -> dB):"]
     with MIX.lock:
         for k in sorted(MIX.meter_raw)[:80]:
             if MIX.meter_raw[k]:

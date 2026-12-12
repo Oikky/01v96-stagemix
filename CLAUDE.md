@@ -32,10 +32,13 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 1. OK: porta MIDI achada sozinha ("Yamaha 01V96-1").
 2. OK: Fader Resolution HIGH (0-1023) confere (CH 0 dB = 1.0 na página, fader embaixo = 0). Não usar `--fader-low`.
 3. PENDENTE: GR do gate/comp.
-4. PENDENTE: vários pedidos de medidor ao mesmo tempo.
+4. OK (2026-12-12): vários pedidos de medidor ao mesmo tempo (canais 1-32, AUX, Stereo: ~20 respostas/s cada,
+   nenhuma descartada). Resumo por pedido no topo do /diag.
 5. PENDENTE: troca de cena.
 - Medidor: música no CH 11 aparece em ~-36 dB na página. A fórmula bate com a tabela da planilha, mas falta
-  comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo veio zerado: conferir.
+  comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo e dos AUX chega (respostas
+  certas), mas só foi visto sem som tocando (0x0000): conferir com música.
+- RTA: em 2026-12-12 a Teyun Q12 não estava ligada no USB do PC da igreja (só aparece o microfone da placa).
 - A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
 
 ## GitHub e atualização
