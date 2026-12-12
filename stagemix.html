@@ -728,7 +728,7 @@ function fxCmd() {
   const list = [];
   for (const e of fxPending.values()) { e.sentSeq = fxSeq; list.push(e.cmd); }
   if (isChView(ui.view) && ui.sel) list.push(`f.${ui.sel}=1`);   // pede à ponte os plugins do canal aberto
-  if (rtaWanted()) list.push(`r.${ui.sel}=1`);   // RTA ON no EQ: só este canal vai pro AUX 8 (sem pedido, o servidor zera o AUX 8)
+  if (rtaWanted()) list.push(`r.${ui.sel}=1`);   // RTA ON no EQ: só este canal vai pro AUX 6 (sem pedido, o servidor zera o AUX 6)
   return "SET/EXTSTATE/IGREJA/in/" + encodeURIComponent(CLIENT + ":" + fxSeq + "|" + list.join(","));
 }
 let pushing = false, fxDirty = false;
@@ -1159,7 +1159,7 @@ document.addEventListener("click", e => {
   if (d.pkv) { delete pkHold[d.pkv]; render(); toast("Pico zerado"); return; }
   if (b.classList.contains("back")) { ui.view = "home"; saveUi(); render(); return; }
   if (locked) { toast("Tela travada: segure LOCK"); return; }
-  if (d.rtaon) { ui.rta = !ui.rta; rtaPk = null; lastPing = 0; saveUi(); b.classList.toggle("lit", ui.rta); drawEqNow(); return; }   // mexe no AUX 8 da mesa: respeita o LOCK
+  if (d.rtaon) { ui.rta = !ui.rta; rtaPk = null; lastPing = 0; saveUi(); b.classList.toggle("lit", ui.rta); drawEqNow(); return; }   // mexe no AUX 6 da mesa: respeita o LOCK
   if (b.classList.contains("val")) { openStepper(b); return; }
   if (d.on !== undefined) {
     const [t, y] = d.on.split(".");
@@ -1882,7 +1882,7 @@ function drawEq(box, t, f) {
   const rd = spec ? rtaPathD(spec, W, H) : "", pd = rtaPk && rtaPk._t === t.num && (spec || rtaHold) ? rtaPathD(rtaPk, W, H, true) : "";
   const on = box.querySelector("[data-rtaon]"), rn = box.querySelector(".rtanote");
   if (on) { on.classList.toggle("lit", !!ui.rta); on.setAttribute("aria-pressed", !!ui.rta); on.querySelector("b").textContent = ui.rta ? "ON" : "OFF"; }
-  if (rn) { const wait = ui.rta && !spec && Date.now() - chanAt < 4000; rn.classList.toggle("hidden", !wait); rn.textContent = "RTA: esperando o som do AUX 8 (Teyun Q12)…"; }
+  if (rn) { const wait = ui.rta && !spec && Date.now() - chanAt < 4000; rn.classList.toggle("hidden", !wait); rn.textContent = "RTA: esperando o som do AUX 6 (Teyun Q12)…"; }
   const rp = svg.querySelector(".rta"), rk = svg.querySelector(".rtapk");
   if (rp._d !== rd) { rp._d = rd; rp.setAttribute("d", rd); }
   if (rk._d !== pd) { rk._d = pd; rk.setAttribute("d", pd); }

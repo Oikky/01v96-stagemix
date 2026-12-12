@@ -1,4 +1,4 @@
-# RTA: captura o áudio de uma entrada do Windows (a Teyun Q12, que recebe o AUX 8 da mesa) pela winmm.dll
+# RTA: captura o áudio de uma entrada do Windows (a Teyun Q12, que recebe o AUX 6 da mesa) pela winmm.dll
 # e calcula o espectro em 61 bandas de 1/6 de oitava (20 Hz a 20 kHz, as mesmas da página / TF StageMix).
 # Sem numpy: FFT em Python puro (8192 pontos reais via FFT complexa de 4096, ~7 ms por quadro).
 import ctypes, threading, time, math, cmath, array, random
@@ -48,7 +48,7 @@ def find_input(names, wanted):
     if wanted and str(wanted).isdigit():
         k = int(wanted)
         return k if 0 <= k < len(names) else None
-    keys = [wanted.lower()] if wanted else ["q12", "teyun"]
+    keys = [wanted.lower()] if wanted else ["q12", "teyun", "usbaudio"]   # no PC da igreja a Q12 aparece como "Microfone (USBAudio2.0)"
     return next((i for i, n in enumerate(names) if any(k in n.lower() for k in keys)), None)
 
 
@@ -137,14 +137,20 @@ class Analyzer:
     def _capture(self):
         h = ctypes.c_void_p()
         ev = kernel32.CreateEventW(None, False, False, None)
-        for sr in (48000, 44100):   # mono 16 bits; o Windows converte se a interface for estéreo
-            fmt = WAVEFORMATEX(1, 1, sr, sr * 2, 2, 16, 0)
-            if winmm.waveInOpen(ctypes.byref(h), self.dev, ctypes.byref(fmt), ev, 0, CALLBACK_EVENT) == 0:
-                self.sr = sr
+        while True:   # se falhar (ex.: microfone bloqueado na privacidade do Windows), tenta de novo a cada 5 s
+            r = 0
+            for sr in (48000, 44100):   # mono 16 bits; o Windows converte se a interface for estéreo
+                fmt = WAVEFORMATEX(1, 1, sr, sr * 2, 2, 16, 0)
+                r = winmm.waveInOpen(ctypes.byref(h), self.dev, ctypes.byref(fmt), ev, 0, CALLBACK_EVENT)
+                if r == 0:
+                    self.sr = sr
+                    break
+            if r == 0:
+                self.erro = ""
                 break
-        else:
-            self.erro = "não consegui abrir a entrada de áudio %d" % self.dev
-            return
+            self.erro = "não consegui abrir a entrada de áudio %d (erro %d%s), tentando de novo" % (
+                self.dev, r, ": microfone bloqueado? Windows > Privacidade > Microfone" if r == 1 else "")
+            time.sleep(5)
         nb = self.sr // 40   # blocos de 25 ms
         bufs = [ctypes.create_string_buffer(nb * 2) for _ in range(6)]
         hdrs = [WAVEHDR(ctypes.cast(b, ctypes.c_void_p), nb * 2) for b in bufs]

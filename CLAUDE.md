@@ -38,7 +38,7 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Medidor: música no CH 11 aparece em ~-36 dB na página. A fórmula bate com a tabela da planilha, mas falta
   comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo e dos AUX chega (respostas
   certas), mas só foi visto sem som tocando (0x0000): conferir com música.
-- RTA: em 2026-12-12 a Teyun Q12 não estava ligada no USB do PC da igreja (só aparece o microfone da placa).
+- RTA: em 2026-12-12 a Q12 estava plugada mas o Windows não reconhecia ("Dispositivo USB Desconhecido - Falha na Solicitação de Descritor"). Quando funciona aparece como "Microfone (USBAudio2.0)".
 - A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
 
 ## GitHub e atualização
@@ -85,13 +85,13 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)
-- A 01V96 não manda áudio: o AUX 8 sai num OMNI OUT ligado na Teyun Q12 (USB no PC). `rta.py` grava essa entrada pela winmm
-  (acha "Q12"/"Teyun" sozinho; ou `--audio NUMERO`, lista no `LISTAR PORTAS MIDI.bat`) e faz FFT em Python puro (8192 pontos, 20 quadros/s)
+- A 01V96 não manda áudio: o AUX 6 sai num OMNI OUT ligado na Teyun Q12 (USB no PC). `rta.py` grava essa entrada pela winmm
+  (acha "Q12"/"Teyun"/"USBAudio" sozinho, e procura de novo a cada 10 s se não achou; ou `--audio NUMERO`, lista no `LISTAR PORTAS MIDI.bat`) e faz FFT em Python puro (8192 pontos, 20 quadros/s)
   em 61 bandas de 1/6 de oitava (as mesmas da página). Vai na linha `R|n|...` da chave `m<N>` (o canal de medidores, ~30x/s), sem WebSocket.
   No simulador gera ruído + apito em 2,5 kHz. Auto-teste: `python\python.exe rta.py`. Estado no /diag ("RTA:").
 - Botão RTA ON/OFF no EQ (salvo na página, respeita o LOCK): a página manda `r.<canal>` no ping; o servidor (`rta_route`) põe só esse canal
-  no AUX 8 (PRE, ON, 0 dB) e zera os outros 31; sem pedido há 2,5 s (fechou o EQ, desligou), zera o AUX 8 em todos. O AUX 8 fica só pro RTA.
-  PENDENTE na mesa real: conferir PRE = 1 (`kAUX8Pre`), AUX 7/8 sem par estéreo, nível na Q12.
+  no AUX 6 (PRE, ON, 0 dB) e zera os outros 31; sem pedido há 2,5 s (fechou o EQ, desligou), zera o AUX 6 em todos. O AUX 6 fica só pro RTA (era o 8; trocado a pedido em 2026-12-12, `RTA_AUX` no servidor).
+  PENDENTE na mesa real: conferir PRE = 1, AUX 5/6 sem par estéreo, nível na Q12.
 - Linha de pico vermelha: cai 4 dB/s; HOLD deixa parada.
 
 Limites da mesa: sem ganho analógico/phantom por MIDI.

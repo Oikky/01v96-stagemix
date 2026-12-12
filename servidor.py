@@ -10,8 +10,8 @@ import http.server, socketserver, urllib.parse, threading, time, math, random, j
 from collections import deque
 import yamaha01v96 as Y
 
-RTA = {"pede": 0, "t": 0.0, "on": 0, "an": None, "dev": "nenhuma"}   # canal pedido pela página (EQ com RTA ON), hora; canal com o AUX 8 aberto; analisador
-RTA_AUX = 8
+RTA = {"pede": 0, "t": 0.0, "on": 0, "an": None, "dev": "nenhuma"}   # canal pedido pela página (EQ com RTA ON), hora; canal com o AUX 6 aberto; analisador
+RTA_AUX = 6
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = open(os.path.join(HERE, "servidor.log"), "a", encoding="utf-8", buffering=1)
@@ -475,7 +475,7 @@ def chan_lines(n, with_meters):
         meters.append("M|%d|%d|%d|%d|%d" % (n, round(m * 10), round(m * 10), round(mx * 10), round(mx * 10)))
     elif with_meters:
         an = RTA["an"]
-        if an and RTA["on"] == n and an.hex and time.time() - an.at < 0.5:   # espectro do AUX 8 (só este canal está nele)
+        if an and RTA["on"] == n and an.hex and time.time() - an.at < 0.5:   # espectro do AUX 6 (só este canal está nele)
             meters.append("R|%d|%s|%s" % (n, an.hex, an.hex))
         last = chain(n)[-1][0]
         post_p = 2 if last.startswith("COMP") else 1
@@ -506,7 +506,7 @@ def apply_bridge(cmds):
         if kind == "f":
             MIX.focus[nums[0]] = time.time()
             continue
-        if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 8
+        if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 6
             if nums and 1 <= nums[0] <= NCH:
                 RTA["pede"], RTA["t"] = nums[0], time.time()
             continue
@@ -535,7 +535,7 @@ def send_line(num, y):
 
 
 def rta_route():
-    """'Solo' do RTA no AUX 8: o canal pedido manda PRE-fader em 0 dB, os outros zerados. Sem pedido há 2,5 s, zera todos."""
+    """'Solo' do RTA no AUX 6: o canal pedido manda PRE-fader em 0 dB, os outros zerados. Sem pedido há 2,5 s, zera todos."""
     while True:
         want = RTA["pede"] if time.time() - RTA["t"] < 2.5 else 0
         if want != RTA["on"] and MIX.link:
@@ -869,6 +869,18 @@ def main():
         RTA["an"] = rta.Analyzer(None)
     log("RTA: entrada de áudio %s" % RTA["dev"] if RTA["an"] else
         "RTA: não achei a entrada de áudio (Teyun Q12). Escolha com --audio <número>: " + ", ".join("%d=%s" % x for x in enumerate(auds)))
+
+    def rta_wait():   # a Q12 foi ligada (ou reconhecida pelo Windows) depois: procura de novo a cada 10 s
+        while not RTA["an"]:
+            time.sleep(10)
+            names = rta.input_names()
+            k = rta.find_input(names, a.audio)
+            if k is not None:
+                RTA["dev"] = "%d: %s" % (k, names[k])
+                RTA["an"] = rta.Analyzer(k)
+                log("RTA: entrada de áudio %s (apareceu agora)" % RTA["dev"])
+    if not RTA["an"] and not (a.audio and str(a.audio).isdigit()):
+        threading.Thread(target=rta_wait, daemon=True).start()
     threading.Thread(target=rta_route, daemon=True).start()
     threading.Thread(target=MIX.meter_loop, daemon=True).start()
     threading.Thread(target=MIX.sync, daemon=True).start()
