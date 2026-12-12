@@ -85,7 +85,12 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   Trocar o programa do efeito (library recall) AINDA NÃO: o elemento de library (0D/04/0A-0D, índice 4 =
   Store/Recall/Undo/Clear) não diz qual é a library de efeito; errar pode GRAVAR por cima de um preset. Testar com cuidado.
   Passo 1 (feito): só PEDIDOS de leitura de `lib0A`-`lib14` (índices 0-5) e `fx.tipo` (7F/01/58 índice 0x31), seção
-  "biblioteca" no /diag. Próximo: mexer num efeito/library NA MESA e ver qual número muda, antes de mandar qualquer change.
+  "biblioteca" no /diag.
+  Passo 2 (2026-12-12, conferido na mesa): a planilha diz que o elemento 0x11 é kBackupMemoryEfLibrary, canal = efeito (0-3);
+  índices 0 Now, 1 Last, 2 EditFlag, 3 UndoStatus, 4 UndoKind, 5 UndoNum. Na mesa: EFFECT 3 Last=13 (Chorus), EFFECT 4 Last=38
+  (Delay+Rev), EFFECT 1/2 Last=1 (Reverb Hall) -> Last = library chamada; Now parece ser só o cursor da tela (EFFECT 4 Now=2).
+  fx.tipo = Last-1 nos presets. 0A (cena) deu Now=Last=9: conferir se é a cena 9 ou 8 na mesa.
+  Próximo: descobrir como CHAMAR uma library (escrever Now? ou o tipo 7F/01/58 0x31?) testando no EFFECT 1, que está sem AUX.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)

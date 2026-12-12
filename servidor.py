@@ -183,6 +183,8 @@ class Mixer:
                     msgs.append(Y.request(d, "fx.tipo", e))
                 # biblioteca: só pedidos de leitura, pra descobrir qual é a de efeitos (aparece no /diag)
                 msgs += [Y.request(d, "lib%02X.%d" % (el, i), 0) for el in Y.LIB_EL for i in range(6)]
+                # 0x11 = kBackupMemoryEfLibrary (planilha), um "canal" por efeito: lê os 4 (só leitura)
+                msgs += [Y.request(d, "lib11.%d" % i, e) for e in range(1, NFX) for i in range(6)]
                 for c in chs:
                     msgs += [Y.request(d, "ch.name%d" % i, c) for i in range(20)]
                 for a in range(NAUX):
@@ -656,6 +658,12 @@ def diag_text():
     with MIX.lock:
         for el in Y.LIB_EL:
             out.append("  %02X: %s" % (el, " ".join(str(MIX.v.get(("lib%02X.%d" % (el, i), 0), "-")) for i in range(6))))
+        # planilha: 0A cena, 0B/0C patch, 0D canal, 0E EQ, 0F gate, 10 comp, 11 EFEITO (canal = efeito), 12-14 GEQ/B2S/monitor
+        # índices: 0 Now (número da library chamada), 1 Last, 2 EditFlag, 3 UndoStatus, 4 UndoKind (Store/Recall/Undo/Clear), 5 UndoNum
+        out.append("  biblioteca de efeito (elemento 11, Now = número da library):")
+        for e in range(NFX):
+            vals = [MIX.v.get(("lib11.%d" % i, e), "-") for i in range(6)]
+            out.append("    EFFECT %d: Now=%s Last=%s Edit=%s | %s" % (e + 1, vals[0], vals[1], vals[2], MIX.fx_title(e) or "-"))
     an = RTA["an"]
     out += ["", "RTA: entrada de áudio %s | %s | AUX %d com: %s" % (RTA["dev"], an.erro if an and an.erro else "%d Hz, último quadro há %.1f s" % (an.sr, now - an.at) if an and an.at else "sem áudio",
                                                                 RTA_AUX, "canal %d" % RTA["on"] if RTA["on"] else "nenhum canal")]
