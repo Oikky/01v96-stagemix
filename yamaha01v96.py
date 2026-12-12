@@ -97,6 +97,13 @@ def change(dev, name, ch, value):
     return bytes([0xF0, 0x43, 0x10 | dev, 0x3E, m, t, e, i, ch] + enc(value) + [0xF7])
 
 
+def eff_lib_recall(dev, effect, number):
+    """Chama (RECALL) a library 'number' (1-128) no efeito 0-3. Manual 01V96i, 2.8.3.10 "Function call: Library store / recall":
+    F0 43 1n 3E 7F 10 ff mh ml ch cl F7, função 0x04 = EFF LIB RECALL. As funções 0x20+ são STORE (gravam): nunca usar aqui."""
+    number, effect = max(1, min(128, int(number))), max(0, min(3, int(effect)))
+    return bytes([0xF0, 0x43, 0x10 | dev, 0x3E, 0x7F, 0x10, 0x04, number >> 7, number & 0x7F, 0, effect, 0xF7])
+
+
 def request(dev, name, ch):
     m, t, e, i = P[name][:4]
     return bytes([0xF0, 0x43, 0x30 | dev, 0x3E, m, t, e, i, ch, 0xF7])

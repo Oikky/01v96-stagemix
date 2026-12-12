@@ -93,7 +93,11 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   Teste no EFFECT 1 (2026-12-12, com autorização): escrever Now (0x11 idx 0) só move o cursor, NÃO chama a library.
   Escrever fx.tipo (7F/01/58 0x31) a mesa aceita, mas o nome continua o antigo: troca só o algoritmo, não carrega o preset.
   Voltado pra Now=1 / tipo 0 (os parâmetros do EFFECT 1 podem ter ido pro padrão do algoritmo; ele está sem AUX).
-  Próximo: achar a mensagem de recall de verdade (Studio Manager? bulk dump do preset?). Até lá a página NÃO troca programa.
+  RECALL DE VERDADE (achado e testado 2026-12-12): manual 01V96i, 2.8.3.10 "Function call: Library store / recall":
+  `F0 43 1n 3E 7F 10 ff mh ml ch cl F7`, ff 0x04 = EFF LIB RECALL, número 1-128, canal = efeito 0-3 (`Y.eff_lib_recall`).
+  No EFFECT 1: library 2 -> virou Reverb Room (nome, tipo, Last=2); library 1 -> voltou Reverb Hall. Funções 0x20+ = STORE: NUNCA mandar.
+  Mesma mensagem com ff 0x00 = SCENE RECALL (número 0-99, canal 256), 0x01 EQ, 0x02 GATE, 0x03 COMP, 0x06 CANAL.
+  Próximo (decisão do usuário): botão na tela FX pra escolher o programa (lista dos presets/libraries).
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)
