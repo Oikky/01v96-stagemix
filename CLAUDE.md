@@ -39,6 +39,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   comparar com o medidor da própria mesa (METER, e qual METERING POINT). Medidor do Stereo e dos AUX chega (respostas
   certas), mas só foi visto sem som tocando (0x0000): conferir com música.
 - RTA: em 2026-12-12 a Q12 estava plugada mas o Windows não reconhecia ("Dispositivo USB Desconhecido - Falha na Solicitação de Descritor"). Quando funciona aparece como "Microfone (USBAudio2.0)".
+  O Windows bloqueava o microfone (Privacidade > Microfone): liberado no registro HKCU (ConsentStore\microphone = Allow).
+  Só vale pra processos abertos depois. RTA FUNCIONANDO na mesa real em 2026-12-12 (48 kHz, AUX 6).
 - A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
 
 ## GitHub e atualização
