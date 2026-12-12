@@ -10,6 +10,9 @@ import http.server, socketserver, urllib.parse, threading, time, math, random, j
 from collections import deque
 import yamaha01v96 as Y
 
+RTA = {"pede": 0, "t": 0.0, "on": 0, "an": None, "dev": "nenhuma"}   # canal pedido pela página (EQ com RTA ON), hora; canal com o AUX 8 aberto; analisador
+RTA_AUX = 8
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = open(os.path.join(HERE, "servidor.log"), "a", encoding="utf-8", buffering=1)
 
@@ -466,6 +469,9 @@ def chan_lines(n, with_meters):
         m, mx = MIX.meter(2, 0, c), MIX.meter(2, 0, c, True)
         meters.append("M|%d|%d|%d|%d|%d" % (n, round(m * 10), round(m * 10), round(mx * 10), round(mx * 10)))
     elif with_meters:
+        an = RTA["an"]
+        if an and RTA["on"] == n and an.hex and time.time() - an.at < 0.5:   # espectro do AUX 8 (só este canal está nele)
+            meters.append("R|%d|%s|%s" % (n, an.hex, an.hex))
         last = chain(n)[-1][0]
         post_p = 2 if last.startswith("COMP") else 1
         pre, post = MIX.meter(0, 0, c), MIX.meter(0, post_p, c)
@@ -495,6 +501,10 @@ def apply_bridge(cmds):
         if kind == "f":
             MIX.focus[nums[0]] = time.time()
             continue
+        if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 8
+            if nums and 1 <= nums[0] <= NCH:
+                RTA["pede"], RTA["t"] = nums[0], time.time()
+            continue
         if not nums or not (1 <= nums[0] <= NCH + NAUX) or len(nums) < 2:
             continue
         n, c = nums[0], idx(nums[0])
@@ -517,6 +527,23 @@ def send_line(num, y):
     c = num - 1
     flags = 0 if MIX.get("send%d.on" % a, c) else 8
     return "SEND\t%d\t%d\t%d\t%.6f\t0.000000\t%d" % (num, y, flags, Y.fader_to_lin(MIX.get("send%d.level" % a, c)), AUX0 + a)
+
+
+def rta_route():
+    """'Solo' do RTA no AUX 8: o canal pedido manda PRE-fader em 0 dB, os outros zerados. Sem pedido há 2,5 s, zera todos."""
+    while True:
+        want = RTA["pede"] if time.time() - RTA["t"] < 2.5 else 0
+        if want != RTA["on"] and MIX.link:
+            a, msgs = RTA_AUX, []
+            for c in range(NCH):
+                vals = {"send%d.pre" % a: 1, "send%d.on" % a: 1, "send%d.level" % a: Y.lin_to_fader(1.0)} if c + 1 == want else {"send%d.level" % a: 0}
+                for k, v in vals.items():
+                    MIX.set(k, c, v, send=False)
+                    msgs.append(Y.change(MIX.dev, k, c, MIX._to_dev(k, v)))
+            MIX._burst(msgs)
+            log("RTA: AUX %d %s" % (a, "só com o canal %d" % want if want else "zerado em todos os canais"))
+            RTA["on"] = want
+        time.sleep(0.2)
 
 
 def toggle(name, ch):
@@ -612,6 +639,9 @@ def diag_text():
     with MIX.lock:
         for el in Y.LIB_EL:
             out.append("  %02X: %s" % (el, " ".join(str(MIX.v.get(("lib%02X.%d" % (el, i), 0), "-")) for i in range(6))))
+    an = RTA["an"]
+    out += ["", "RTA: entrada de áudio %s | %s | AUX %d com: %s" % (RTA["dev"], an.erro if an and an.erro else "%d Hz, último quadro há %.1f s" % (an.sr, now - an.at) if an and an.at else "sem áudio",
+                                                                RTA_AUX, "canal %d" % RTA["on"] if RTA["on"] else "nenhum canal")]
     out += ["", "versão: %s | atualização automática: %s" % (VERSAO[:7] or "?", AUTO["estado"])]
     out += ["", "mensagem f0 43 10 3e 0d 7f f7 recebida %d vezes (não mostrada abaixo)" % MIX.heartbeat]
     out += ["", "últimas mensagens:"] + ["  " + x for x in list(MIX.recent)[::-1]]
@@ -788,6 +818,7 @@ def main():
     ap.add_argument("--porta", type=int, default=8096, help="porta web (padrão 8096)")
     ap.add_argument("--midi", default=None, help="porta MIDI: número ou parte do nome (padrão: procura '01V96')")
     ap.add_argument("--canal", type=int, default=1, help="canal MIDI (Tx/Rx da mesa), 1-16")
+    ap.add_argument("--audio", default=None, help="entrada de áudio do RTA: número ou parte do nome (padrão: procura 'Q12'/'Teyun')")
     ap.add_argument("--fader-low", action="store_true", help="mesa com Fader Resolution LOW (0-255)")
     a = ap.parse_args()
     MIX.dev = max(0, min(15, a.canal - 1))
@@ -798,6 +829,9 @@ def main():
         ins, outs = M.input_names(), M.output_names()
         print("Entradas MIDI:", *["  %d: %s" % x for x in enumerate(ins)] or ["  (nenhuma)"], sep="\n")
         print("Saídas MIDI:", *["  %d: %s" % x for x in enumerate(outs)] or ["  (nenhuma)"], sep="\n")
+        import rta
+        auds = rta.input_names()
+        print("Entradas de áudio (RTA):", *["  %d: %s" % x for x in enumerate(auds)] or ["  (nenhuma)"], sep="\n")
         if a.listar:
             return
         i, o = M.find_port(ins, a.midi), M.find_port(outs, a.midi)
@@ -811,6 +845,18 @@ def main():
     else:
         log("MODO SIMULADOR (sem mesa)")
         MIX.link = Sim01V96(MIX.on_midi)
+    import rta
+    auds = rta.input_names()
+    k = rta.find_input(auds, a.audio)
+    if k is not None:
+        RTA["dev"] = "%d: %s" % (k, auds[k])
+        RTA["an"] = rta.Analyzer(k)
+    elif a.simular and a.audio is None:
+        RTA["dev"] = "simulada (ruído + apito em 2,5 kHz)"
+        RTA["an"] = rta.Analyzer(None)
+    log("RTA: entrada de áudio %s" % RTA["dev"] if RTA["an"] else
+        "RTA: não achei a entrada de áudio (Teyun Q12). Escolha com --audio <número>: " + ", ".join("%d=%s" % x for x in enumerate(auds)))
+    threading.Thread(target=rta_route, daemon=True).start()
     threading.Thread(target=MIX.meter_loop, daemon=True).start()
     threading.Thread(target=MIX.sync, daemon=True).start()
 

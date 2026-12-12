@@ -81,7 +81,17 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   "biblioteca" no /diag. Próximo: mexer num efeito/library NA MESA e ver qual número muda, antes de mandar qualquer change.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
-Limites da mesa: sem RTA (a 01V96 não manda áudio), sem ganho analógico/phantom por MIDI.
+## RTA (2026-12-12)
+- A 01V96 não manda áudio: o AUX 8 sai num OMNI OUT ligado na Teyun Q12 (USB no PC). `rta.py` grava essa entrada pela winmm
+  (acha "Q12"/"Teyun" sozinho; ou `--audio NUMERO`, lista no `LISTAR PORTAS MIDI.bat`) e faz FFT em Python puro (8192 pontos, 20 quadros/s)
+  em 61 bandas de 1/6 de oitava (as mesmas da página). Vai na linha `R|n|...` da chave `m<N>` (o canal de medidores, ~30x/s), sem WebSocket.
+  No simulador gera ruído + apito em 2,5 kHz. Auto-teste: `python\python.exe rta.py`. Estado no /diag ("RTA:").
+- Botão RTA ON/OFF no EQ (salvo na página, respeita o LOCK): a página manda `r.<canal>` no ping; o servidor (`rta_route`) põe só esse canal
+  no AUX 8 (PRE, ON, 0 dB) e zera os outros 31; sem pedido há 2,5 s (fechou o EQ, desligou), zera o AUX 8 em todos. O AUX 8 fica só pro RTA.
+  PENDENTE na mesa real: conferir PRE = 1 (`kAUX8Pre`), AUX 7/8 sem par estéreo, nível na Q12.
+- Linha de pico vermelha: cai 4 dB/s; HOLD deixa parada.
+
+Limites da mesa: sem ganho analógico/phantom por MIDI.
 Ainda não implementado: efeitos internos (REV/DELAY da mesa).
 
 ## Impeccable (design)

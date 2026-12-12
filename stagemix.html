@@ -637,6 +637,8 @@ let fxState = { fx: [] };
 let chanFx = [], chanTracks = new Set(), chanAt = 0;
 let chanMeter = {}, ana = { status: "", sr: 48000 };   // medições do analisador (ponte): picos pré/pós-FX e espectro por canal
 let rtaHold = false, rtaPk = null;
+const RTA_FALL = 4;   // dB por segundo: queda lenta da linha de pico (com HOLD fica parada)
+const rtaWanted = () => ui.rta && ui.view === "eq" && +ui.sel >= 1 && +ui.sel <= 32;
 const valLocal = {};   // valores do EQ enquanto o dedo arrasta (Hz / dB), antes da resposta do REAPER
 const phase = {};
 let transport = { state: 0, pos: "--" };
@@ -726,6 +728,7 @@ function fxCmd() {
   const list = [];
   for (const e of fxPending.values()) { e.sentSeq = fxSeq; list.push(e.cmd); }
   if (isChView(ui.view) && ui.sel) list.push(`f.${ui.sel}=1`);   // pede à ponte os plugins do canal aberto
+  if (rtaWanted()) list.push(`r.${ui.sel}=1`);   // RTA ON no EQ: só este canal vai pro AUX 8 (sem pedido, o servidor zera o AUX 8)
   return "SET/EXTSTATE/IGREJA/in/" + encodeURIComponent(CLIENT + ":" + fxSeq + "|" + list.join(","));
 }
 let pushing = false, fxDirty = false;
@@ -1152,10 +1155,11 @@ document.addEventListener("click", e => {
   if (d.dest !== undefined) { ui.dest = d.dest === ui.dest ? "" : d.dest; saveUi(); closePop(); render(); return; }
   if (d.act === "send") { openDestPop(b); return; }
   if (d.proc !== undefined) { cycleProc(); return; }
-  if (d.rtahold) { rtaHold = !rtaHold; rtaPk = null; b.classList.toggle("lit", rtaHold); drawEqNow(); return; }
+  if (d.rtahold) { rtaHold = !rtaHold; b.classList.toggle("lit", rtaHold); drawEqNow(); return; }
   if (d.pkv) { delete pkHold[d.pkv]; render(); toast("Pico zerado"); return; }
   if (b.classList.contains("back")) { ui.view = "home"; saveUi(); render(); return; }
   if (locked) { toast("Tela travada: segure LOCK"); return; }
+  if (d.rtaon) { ui.rta = !ui.rta; rtaPk = null; lastPing = 0; saveUi(); b.classList.toggle("lit", ui.rta); drawEqNow(); return; }   // mexe no AUX 8 da mesa: respeita o LOCK
   if (b.classList.contains("val")) { openStepper(b); return; }
   if (d.on !== undefined) {
     const [t, y] = d.on.split(".");
@@ -1677,7 +1681,7 @@ function rtaPathD(spec, W, H, peak) {
     const fr = clamp((spec[k] - RTA_MIN) / (RTA_MAX - RTA_MIN));
     if (xb - xa < 1 || fr < 0.004) continue;
     const y = yb - fr * (yb - yt);
-    d += peak ? `M${xa.toFixed(1)},${(y - 1.5).toFixed(1)}h${(xb - xa).toFixed(1)}v3h${(xa - xb).toFixed(1)}Z`
+    d += peak ? `M${xa.toFixed(1)},${(y - 1).toFixed(1)}h${(xb - xa).toFixed(1)}v2h${(xa - xb).toFixed(1)}Z`
       : `M${xa.toFixed(1)},${yb.toFixed(1)}V${y.toFixed(1)}H${xb.toFixed(1)}V${yb.toFixed(1)}Z`;
   }
   return d;
@@ -1820,7 +1824,7 @@ function chPanelHTML(t, f, view, cs) {
   if (!chanTracks.has(t.num)) return `<div class="chmsg">Carregando os plugins do canal…</div>`;
   if (view === "eq") {   // o RTA funciona em qualquer canal; a curva só com ReaEQ
     const note = !f ? "Canal sem EQ" : !eqBands(f).length ? `${esc(fxShort(f.name))}: a curva só aparece com o ReaEQ` : "";
-    return `<div class="eqw"><div class="chg"><svg id="chsvg"></svg>${note ? `<div class="eqnote">${note} · o RTA mostra o som do canal</div>` : ""}</div></div>${meterCol(`<button class="rtah" data-rtahold="1" disabled><small>RTA</small><b>HOLD</b></button><div class="ml">OUT</div><div class="mo">OVER</div>`, "outm", "outm")}`;
+    return `<div class="eqw"><div class="chg"><svg id="chsvg"></svg>${note ? `<div class="eqnote">${note} · o RTA mostra o som do canal</div>` : ""}<div class="eqnote rtanote hidden"></div></div></div>${meterCol(`${isAux(t) ? "" : `<button class="rtah${ui.rta ? " lit" : ""}" data-rtaon="1" aria-pressed="${!!ui.rta}"><small>RTA</small><b>${ui.rta ? "ON" : "OFF"}</b></button>`}<button class="rtah" data-rtahold="1" disabled><small>RTA</small><b>HOLD</b></button><div class="ml">OUT</div><div class="mo">OVER</div>`, "outm", "outm")}`;
   }
   if (!f) return `<div class="chmsg"><b>${esc(nameInfo(t).cn)} ${esc(nameInfo(t).nn)}</b> não tem ${PLUG_HINT[view]}.</div>`;
   const D = DYN[view], vL = pFind(f, D.vL[0]), vR = pFind(f, D.vR[0]);
@@ -1868,12 +1872,21 @@ function drawEq(box, t, f) {
   svg.querySelector(".cvf").setAttribute("d", c.fill);
   // RTA: espectro do canal depois dos plugins (pré-fader)
   const ms = chanMeter[t.num], spec = ana.status === "ok" && ms && ms.post;
-  if (spec && rtaHold) { if (!rtaPk || rtaPk._t !== t.num) { rtaPk = new Float32Array(61).fill(-200); rtaPk._t = t.num; } for (let k = 0; k < 61; k++) if (spec[k] > rtaPk[k]) rtaPk[k] = spec[k]; }
-  const rd = spec ? rtaPathD(spec, W, H) : "", pd = rtaHold && rtaPk && rtaPk._t === t.num ? rtaPathD(rtaPk, W, H, true) : "";
+  if (spec) {   // linha de pico: sobe na hora, desce devagar (com HOLD fica parada, pra achar a microfonia)
+    const now = performance.now();
+    if (!rtaPk || rtaPk._t !== t.num) { rtaPk = new Float32Array(61).fill(-200); rtaPk._t = t.num; rtaPk._at = now; }
+    const fall = rtaHold ? 0 : RTA_FALL * (now - rtaPk._at) / 1000;
+    for (let k = 0; k < 61; k++) rtaPk[k] = Math.max(spec[k], rtaPk[k] - fall);
+    rtaPk._at = now;
+  }
+  const rd = spec ? rtaPathD(spec, W, H) : "", pd = rtaPk && rtaPk._t === t.num && (spec || rtaHold) ? rtaPathD(rtaPk, W, H, true) : "";
+  const on = box.querySelector("[data-rtaon]"), rn = box.querySelector(".rtanote");
+  if (on) { on.classList.toggle("lit", !!ui.rta); on.setAttribute("aria-pressed", !!ui.rta); on.querySelector("b").textContent = ui.rta ? "ON" : "OFF"; }
+  if (rn) { const wait = ui.rta && !spec && Date.now() - chanAt < 4000; rn.classList.toggle("hidden", !wait); rn.textContent = "RTA: esperando o som do AUX 8 (Teyun Q12)…"; }
   const rp = svg.querySelector(".rta"), rk = svg.querySelector(".rtapk");
   if (rp._d !== rd) { rp._d = rd; rp.setAttribute("d", rd); }
   if (rk._d !== pd) { rk._d = pd; rk.setAttribute("d", pd); }
-  const hb = box.querySelector(".rtah");
+  const hb = box.querySelector("[data-rtahold]");
   if (hb) { hb.disabled = !spec; hb.classList.toggle("lit", rtaHold && !!spec); }
   let selXY = null;
   svg.querySelectorAll(".eqh").forEach(h => {
