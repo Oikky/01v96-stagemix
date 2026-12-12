@@ -545,6 +545,10 @@ def rta_route():
                 for k, v in vals.items():
                     MIX.set(k, c, v, send=False)
                     msgs.append(Y.change(MIX.dev, k, c, MIX._to_dev(k, v)))
+            if want:   # master do AUX ligado em 0 dB, senão nada sai pra Q12 (fica só o chiado da entrada)
+                for k, v in (("aux.on", 1), ("aux.fader", Y.lin_to_fader(1.0, True))):
+                    MIX.set(k, a - 1, v, send=False)
+                    msgs.append(Y.change(MIX.dev, k, a - 1, MIX._to_dev(k, v)))
             MIX._burst(msgs)
             log("RTA: AUX %d %s" % (a, "só com o canal %d" % want if want else "zerado em todos os canais"))
             RTA["on"] = want

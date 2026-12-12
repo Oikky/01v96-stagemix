@@ -41,6 +41,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - RTA: em 2026-12-12 a Q12 estava plugada mas o Windows não reconhecia ("Dispositivo USB Desconhecido - Falha na Solicitação de Descritor"). Quando funciona aparece como "Microfone (USBAudio2.0)".
   O Windows bloqueava o microfone (Privacidade > Microfone): liberado no registro HKCU (ConsentStore\microphone = Allow).
   Só vale pra processos abertos depois. RTA FUNCIONANDO na mesa real em 2026-12-12 (48 kHz, AUX 6).
+  A Q12 recebe o AUX 6 no lado ESQUERDO (direito vazio, ~-83 dBFS). O master do AUX 6 estava OFF e no fundo: agora o
+  `rta_route` liga o master em 0 dB quando põe um canal (não desliga depois; os envios zerados já calam).
 - A mesa manda sem parar `f0 43 10 3e 0d 7f f7`, que o servidor não reconhece (aparece como `??` no /diag). Investigar.
 
 ## GitHub e atualização
