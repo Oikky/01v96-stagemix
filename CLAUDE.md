@@ -90,7 +90,10 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   índices 0 Now, 1 Last, 2 EditFlag, 3 UndoStatus, 4 UndoKind, 5 UndoNum. Na mesa: EFFECT 3 Last=13 (Chorus), EFFECT 4 Last=38
   (Delay+Rev), EFFECT 1/2 Last=1 (Reverb Hall) -> Last = library chamada; Now parece ser só o cursor da tela (EFFECT 4 Now=2).
   fx.tipo = Last-1 nos presets. 0A (cena) deu Now=Last=9: conferir se é a cena 9 ou 8 na mesa.
-  Próximo: descobrir como CHAMAR uma library (escrever Now? ou o tipo 7F/01/58 0x31?) testando no EFFECT 1, que está sem AUX.
+  Teste no EFFECT 1 (2026-12-12, com autorização): escrever Now (0x11 idx 0) só move o cursor, NÃO chama a library.
+  Escrever fx.tipo (7F/01/58 0x31) a mesa aceita, mas o nome continua o antigo: troca só o algoritmo, não carrega o preset.
+  Voltado pra Now=1 / tipo 0 (os parâmetros do EFFECT 1 podem ter ido pro padrão do algoritmo; ele está sem AUX).
+  Próximo: achar a mensagem de recall de verdade (Studio Manager? bulk dump do preset?). Até lá a página NÃO troca programa.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)
