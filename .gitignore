@@ -39,3 +39,4 @@ src/plugins/impeccable-live.client.ts
 # impeccable-live-ignore-end
 abas.json
 abas.json.tmp
+fxlibs.json

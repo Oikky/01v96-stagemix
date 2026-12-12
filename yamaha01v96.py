@@ -97,6 +97,17 @@ def change(dev, name, ch, value):
     return bytes([0xF0, 0x43, 0x10 | dev, 0x3E, m, t, e, i, ch] + enc(value) + [0xF7])
 
 
+# presets de fábrica da library de efeito (manual 01V96, "Effects library"); 45-128 são as libraries do usuário
+EFF_PRESETS = ["Reverb Hall", "Reverb Room", "Reverb Stage", "Reverb Plate", "Early Ref.", "Gate Reverb", "Reverse Gate",
+               "Mono Delay", "Stereo Delay", "Mod.Delay", "Delay LCR", "Echo",
+               "Chorus", "Flange", "Symphonic", "Phaser", "Auto Pan", "Tremolo", "HQ.Pitch", "Dual Pitch", "Rotary", "Ring Mod.", "Mod.Filter",
+               "Distortion", "Amp Simulate", "Dyna.Filter", "Dyna.Flange", "Dyna.Phaser",
+               "Rev+Chorus", "Rev->Chorus", "Rev+Flange", "Rev->Flange", "Rev+Sympho.", "Rev->Sympho.", "Rev->Pan",
+               "Delay+ER.", "Delay->ER.", "Delay+Rev", "Delay->Rev", "Dist->Delay",
+               "Multi.Filter", "Freeze", "Stereo Reverb", "M.Band Dyna."]
+EFF_ONLY_12 = (19, 42)   # HQ.Pitch e Freeze: só nos efeitos 1 e 2
+
+
 def eff_lib_recall(dev, effect, number):
     """Chama (RECALL) a library 'number' (1-128) no efeito 0-3. Manual 01V96i, 2.8.3.10 "Function call: Library store / recall":
     F0 43 1n 3E 7F 10 ff mh ml ch cl F7, função 0x04 = EFF LIB RECALL. As funções 0x20+ são STORE (gravam): nunca usar aqui."""
@@ -115,6 +126,8 @@ def parse(msg):
         return ("pc", msg[1])
     if len(msg) < 10 or msg[0] != 0xF0 or msg[1] != 0x43 or msg[3] != 0x3E or (msg[2] & 0xF0) != 0x10:
         return None
+    if len(msg) == 12 and msg[4] == 0x7F and msg[5] == 0x10:   # Function call (store/recall feito na mesa ou resposta)
+        return ("fcall", msg[6], (msg[7] << 7) | msg[8], (msg[9] << 7) | msg[10])
     if msg[4] == D and msg[5] == 0x21:
         body = msg[9:-1]
         if len(body) % 2:

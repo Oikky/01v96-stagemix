@@ -113,6 +113,16 @@ class Mixer:
             elif msg[:1] == b"\xF0" or (len(msg) and msg[0] & 0xF0 != 0xF0):
                 self.recent.append("?? " + msg.hex(" "))
             return
+        if r[0] == "fcall":   # alguém chamou uma library (na mesa ou resposta ao nosso pedido)
+            _, func, num, chan = r
+            if func == 0x04 and 0 <= chan < NFX:   # EFF LIB RECALL: anota o número e relê nome/tipo
+                with self.lock:
+                    self.v[("lib11.1", chan)] = num
+                log("efeito %d: library %d chamada" % (chan + 1, num))
+                threading.Timer(0.3, self.fx_refresh, args=(chan,)).start()
+            else:
+                self.recent.append("function call %02X número %d canal %d" % (func, num, chan))
+            return
         if r[0] == "pc":
             self.scene = r[1] + 1
             log("troca de cena (program change %d): sincronizando" % r[1])
@@ -237,6 +247,22 @@ class Mixer:
                     out.setdefault(v - 1, e + 1)
         return out
 
+    def fx_refresh(self, e):
+        """relê o que identifica o programa do efeito e (0-3): library chamada, tipo e nome"""
+        if self.link:
+            self._burst([Y.request(self.dev, "lib11.%d" % i, e) for i in range(3)] + [Y.request(self.dev, "fx.tipo", e)]
+                        + [Y.request(self.dev, "fx.title%d" % i, e) for i in range(16)])
+            threading.Timer(1.0, learn_fxlib, args=(e,)).start()
+
+    def fx_recall(self, e, num):
+        """Chama a library 'num' (1-128) no efeito e (0-3). Só RECALL (Function call 0x04); nada é gravado."""
+        if not self.link or not (0 <= e < NFX and 1 <= num <= 128) or (num in Y.EFF_ONLY_12 and e > 1):
+            return False
+        self.link.send(Y.eff_lib_recall(self.dev, e, num))
+        log("EFFECT %d: chamando a library %d (%s)" % (e + 1, num, fx_lib_name(num) or "?"))
+        threading.Timer(0.5, self.fx_refresh, args=(e,)).start()
+        return True
+
     def fx_title(self, e):
         with self.lock:
             return "".join(chr(self.v.get(("fx.title%d" % i, e), 32)) for i in range(16)).strip()
@@ -275,15 +301,24 @@ class Sim01V96:
         for a, nm in enumerate(["MON 1", "MON 2", "MON 3", "IN EAR", "REVERB", "DELAY", "AUX7", "AUX8"]):
             self._name("aux", a, nm)
             self.v[("aux.fader", a)] = 823
-        for e, (aux, title) in enumerate([(5, "Reverb Hall"), (6, "Mono Delay")]):   # REVERB -> EFFECT 1, DELAY -> EFFECT 2
+        for e, (aux, lib) in enumerate([(5, 1), (6, 8)]):   # REVERB -> EFFECT 1 (Reverb Hall), DELAY -> EFFECT 2 (Mono Delay)
             self.v[("fx.in0", e)] = self.v[("fx.in1", e)] = aux
-            for i, letter in enumerate(title.ljust(16)):
-                self.v[("fx.title%d" % i, e)] = ord(letter)
+            self._fx_lib(e, lib)
+        self.user_libs = {50: "Igreja Voz", 51: "Coral Plate"}
+        self._fx_lib(2, 13); self._fx_lib(3, 50, "Igreja Voz")   # efeitos sem AUX; o 4 com uma library "do usuário"
         for i, ch_ in enumerate("CULTO DOMINGO".ljust(16)):
             self.v[("scene.title%d" % i, 0)] = ord(ch_)
         self.regs = {}
         self.q = deque()
         threading.Thread(target=self._loop, daemon=True).start()
+
+    def _fx_lib(self, e, num, title=None):
+        title = title or (Y.EFF_PRESETS[num - 1] if num <= len(Y.EFF_PRESETS) else "User %d" % num)
+        for i, letter in enumerate(title[:16].ljust(16)):
+            self.v[("fx.title%d" % i, e)] = ord(letter)
+        self.v[("lib11.0", e)] = self.v[("lib11.1", e)] = num
+        self.v[("lib11.2", e)] = 0
+        self.v[("fx.tipo", e)] = num - 1 if num <= len(Y.EFF_PRESETS) else 0
 
     def _name(self, kind, c, nm):
         for i, letter in enumerate(nm[:4].ljust(4) + nm[:16].ljust(16)):   # 4 letras (curto) + 16 (longo)
@@ -296,6 +331,12 @@ class Sim01V96:
         msg = bytes(msg)
         if msg[4] == Y.D and msg[5] == 0x21:   # pedido de medidor
             self.regs[(msg[6], msg[7])] = (msg[8], (msg[9] << 7) | msg[10], time.time())
+            return
+        if len(msg) == 12 and msg[4] == 0x7F and msg[5] == 0x10:   # Function call: só o RECALL de efeito; responde igual à mesa
+            if msg[6] == 0x04:
+                num, e = (msg[7] << 7) | msg[8], (msg[9] << 7) | msg[10]
+                self._fx_lib(e, num, self.user_libs.get(num))
+                self.q.append(msg)
             return
         name = Y.BY_ADDR.get(tuple(msg[4:8]))
         if not name:
@@ -381,10 +422,12 @@ def track_line(num, fxmap=None):
     if num > NCH:
         fx = (fxmap if fxmap is not None else MIX.fx_of_aux()).get(num - AUX0 - 1, 0)
         fxname = MIX.fx_title(fx - 1) if fx else ""
+    fxlib = MIX.get("lib11.1", fx - 1) if fx else 0          # library chamada no efeito (campo 15)
+    fxedit = MIX.get("lib11.2", fx - 1) if fx else 0         # 1 = mexeram no efeito depois de chamar (campo 16)
     if not on:
         flags |= 8
     pk = int(round(max(-150, pk) * 10))
-    return "\t".join(map(str, ["TRACK", num, clean(name), flags, "%.6f" % vol, "%.6f" % (pan / 63), pk, pk, "1.000000", fx, sendcnt, 0, 0, color, clean(fxname)]))
+    return "\t".join(map(str, ["TRACK", num, clean(name), flags, "%.6f" % vol, "%.6f" % (pan / 63), pk, pk, "1.000000", fx, sendcnt, 0, 0, color, clean(fxname), fxlib, fxedit]))
 
 
 # ----- "plugins" do canal: GATE, EQ e COMP da própria 01V96 -----
@@ -497,6 +540,32 @@ def find_param(n, f, i):
     return ch[f], None
 
 
+FX_LAST_CMD = {}
+FXLIBS = os.path.join(HERE, "fxlibs.json")   # nomes das libraries do usuário (45-128) vistos na mesa (fora do git)
+fxlibs = {}
+try:
+    fxlibs = {int(k): v for k, v in json.load(open(FXLIBS, encoding="utf-8")).items()}
+except Exception:
+    pass
+
+
+def fx_lib_name(num):
+    return Y.EFF_PRESETS[num - 1] if 1 <= num <= len(Y.EFF_PRESETS) else fxlibs.get(num, "")
+
+
+def learn_fxlib(e):
+    """a mesa não manda o nome das libraries do usuário: guarda o nome quando uma delas está carregada no efeito"""
+    num, title = MIX.get("lib11.1", e), MIX.fx_title(e)
+    if len(Y.EFF_PRESETS) < num <= 128 and title and fxlibs.get(num) != title and not MIX.get("lib11.2", e):
+        fxlibs[num] = title
+        if isinstance(MIX.link, Sim01V96):
+            return   # simulador: não grava nomes de mentira no arquivo da mesa de verdade
+        try:
+            json.dump({str(k): v for k, v in sorted(fxlibs.items())}, open(FXLIBS, "w", encoding="utf-8"), ensure_ascii=False)
+        except OSError:
+            pass
+
+
 def apply_bridge(cmds):
     for cmd in filter(None, cmds.split(",")):
         kind, _, rest = cmd.partition(".")
@@ -507,6 +576,13 @@ def apply_bridge(cmds):
             continue
         if kind == "f":
             MIX.focus[nums[0]] = time.time()
+            continue
+        if kind == "x":   # trocar o programa do efeito: x.<efeito 1-4>=<library 1-128> (a página reenvia até o ack: só uma vez)
+            if nums and val.isdigit():
+                k = (nums[0], int(val))
+                if FX_LAST_CMD.get(k, 0) < time.time() - 4:
+                    FX_LAST_CMD.clear(); FX_LAST_CMD[k] = time.time()
+                    MIX.fx_recall(nums[0] - 1, int(val))
             continue
         if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 6
             if nums and 1 <= nums[0] <= NCH:
@@ -808,6 +884,11 @@ class H(http.server.SimpleHTTPRequestHandler):
                 except FileNotFoundError:
                     body = "[]"
             return self._text(body, "application/json; charset=utf-8")
+        if self.path == "/fxlibs":   # lista pra trocar o programa do efeito: presets + libraries do usuário já vistas
+            for e in range(NFX):
+                learn_fxlib(e)
+            lst = [{"n": i + 1, "nome": nm} for i, nm in enumerate(Y.EFF_PRESETS)] + [{"n": k, "nome": v, "user": 1} for k, v in sorted(fxlibs.items())]
+            return self._text(json.dumps({"libs": lst, "so12": list(Y.EFF_ONLY_12)}, ensure_ascii=False), "application/json; charset=utf-8")
         if self.path == "/versao":   # a página recarrega sozinha quando muda (servidor atualizado)
             return self._text(VERSAO)
         if self.path.startswith("/diag"):

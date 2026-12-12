@@ -424,6 +424,20 @@ if (/[?&]app=1/.test(location.search)) {
   .util .row b.ok { color: #6cbe2d; }
   .util .row b.bad { color: #f2b24a; }
   .util .row button { height: 34px; padding: 0 14px; border-radius: 17px; background: linear-gradient(#5c5c5c, #4a4a4a); font-weight: 700; }
+  .util.fxprog { width: min(680px, calc(100vw - 16px)); }
+  .fxlist { max-height: min(60dvh, 520px); overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px; }
+  .fxlist h4 { margin: 12px 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9a9a9a; }
+  .fxlist .g { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .fxlist button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-radius: 6px; background: #2a2a2a; color: #e2e2e2; font-size: 15px; text-align: left; }
+  .fxlist button small { min-width: 22px; color: #8a8a8a; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .fxlist button.sel { background: #d7d7d7; color: #1b1b1b; }
+  .fxlist button.sel small { color: #555; }
+  .fxlist button:disabled { opacity: .35; }
+  .fxconf { margin: 4px 0 0; font-size: 18px; color: #eee; text-align: center; line-height: 1.4; }
+  .fxconf p { margin: 8px 0 0; font-size: 14px; color: #f2b24a; }
+  .fxbtns { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
+  .fxbtns button { min-width: 130px; height: 44px; border-radius: 22px; background: linear-gradient(#5c5c5c, #4a4a4a); font-weight: 700; font-size: 16px; }
+  .fxbtns button.go { background: linear-gradient(#e0e0e0, #c4c4c4); color: #1b1b1b; }
   .util.abaed { width: min(640px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
   .abaed input { flex: 1; max-width: 240px; height: 38px; padding: 0 12px; border-radius: 6px; border: 1px solid #4a4a4a; background: #0e0e0e; color: #fff; font: inherit; font-size: 18px; font-weight: 700; text-transform: uppercase; }
   .abaed input:focus { outline: 2px solid #e8e8e8; outline-offset: 1px; }
@@ -800,7 +814,7 @@ function parse(text) {
     switch (tok[0]) {
       case "TRANSPORT": transport = { state: +tok[1], pos: tok[4] }; break;
       case "TRACK": {
-        const t = { num: +tok[1], name: tok[2], flags: +tok[3], vol: +tok[4], pan: +tok[5], width: +tok[8], peak: +tok[6], sendcnt: +tok[10], recvcnt: +tok[11], color: +tok[13], fxn: +tok[9] || 0, fxname: tok[14] || "" };
+        const t = { num: +tok[1], name: tok[2], flags: +tok[3], vol: +tok[4], pan: +tok[5], width: +tok[8], peak: +tok[6], sendcnt: +tok[10], recvcnt: +tok[11], color: +tok[13], fxn: +tok[9] || 0, fxname: tok[14] || "", fxlib: +tok[15] || 0, fxedit: +tok[16] || 0 };
         if (t.num === 0) master = t; else nt.push(t);
         break;
       }
@@ -1130,6 +1144,16 @@ document.addEventListener("click", e => {
   if (b.id === "lock" || b.id === "online") return;
   if (b.id === "utilBtn") { openUtility(); return; }
   if (d.uclose) { closePop(); return; }
+  if (d.fxpick) { if (locked) { toast("Tela travada: segure LOCK"); return; } openFxProg(+d.fxpick); return; }
+  if (d.fxlib) { fxConfirm(+d.fxbus2, +d.fxlib); return; }
+  if (d.fxback) { openFxProg(+d.fxback); return; }
+  if (d.fxgo) {   // confirmado: chama a library no efeito (só RECALL, nada é gravado na mesa)
+    const [bus, lib] = d.fxgo.split(".").map(Number), t = trackByNum(bus);
+    if (!t || !t.fxn || locked) return;
+    sendFx(`x.${t.fxn}`, `x.${t.fxn}=${lib}`);
+    closePop(); toast(`EFFECT ${t.fxn}: chamando ${fxLibName(lib)}…`);
+    return;
+  }
   if (d.ulock) { closePop(); $("#lock").click(); return; }
   if (d.ureload) { location.reload(); return; }
   if (d.unewaba) { openAbaEditor(-1); return; }
@@ -2055,8 +2079,33 @@ function openFxEdit(num) {
     <div class="row">Canais mandando pra ele<b>${n}</b></div>
     <div class="row">Envios dos canais nos faders<button data-fxsends="${num}">Mostrar na HOME</button></div>
     <div class="row">EQ do master<button data-fxeq="${num}">Abrir EQ</button></div>
-    <div class="row">Trocar o programa (Hall, Plate, Delay…)<b class="bad">Em breve</b></div>`;
+    <div class="row">Trocar o programa (Hall, Plate, Delay…)<button data-fxpick="${num}"${t.fxn ? "" : " disabled"}>Escolher</button></div>`;
   pop = el; el._anchor = null; document.body.appendChild(el);
+}
+// ---------- trocar o programa do efeito (library recall da 01V96) ----------
+let fxLibs = null;   // {libs: [{n, nome, user}], so12: [19, 42]} vindo de /fxlibs
+const FX_GROUPS = [["Reverbs", 1, 7], ["Delays", 8, 12], ["Modulação", 13, 23], ["Guitarra", 24, 25], ["Dinâmicos", 26, 28], ["Combinados", 29, 40], ["Outros", 41, 44]];
+const fxLibName = n => (fxLibs && fxLibs.libs.find(l => l.n === n) || {}).nome || "Library " + n;
+async function openFxProg(num) {
+  try { fxLibs = await (await fetch("/fxlibs", { cache: "no-store" })).json(); } catch (e) { if (!fxLibs) { toast("Sem conexão com o PC"); return; } }
+  const t = trackByNum(num); if (!t || !t.fxn) return;
+  closePop();
+  const btn = l => `<button data-fxlib="${l.n}" data-fxbus2="${num}" class="${l.n === t.fxlib ? "sel" : ""}"${t.fxn > 2 && fxLibs.so12.includes(l.n) ? " disabled" : ""}><small>${l.n}</small>${esc(l.nome)}</button>`;
+  const user = fxLibs.libs.filter(l => l.user);
+  const el = document.createElement("div");
+  el.className = "util fxprog";
+  el.innerHTML = `<button class="x" data-uclose="1" aria-label="Fechar">×</button><h3>EFFECT ${t.fxn} · PROGRAMA</h3><div class="fxlist">
+    ${FX_GROUPS.map(([g, a, b]) => `<h4>${g}</h4><div class="g">${fxLibs.libs.filter(l => !l.user && l.n >= a && l.n <= b).map(btn).join("")}</div>`).join("")}
+    <h4>Gravadas na mesa</h4>${user.length ? `<div class="g">${user.map(btn).join("")}</div>` : `<div class="chmsg" style="font-size:14px;color:#9a9a9a">As libraries gravadas na mesa (45-128) aparecem aqui depois de usadas uma vez.</div>`}</div>`;
+  pop = el; el._anchor = null; document.body.appendChild(el);
+  el.querySelector(".fxlist button.sel")?.scrollIntoView({ block: "center" });
+}
+function fxConfirm(num, lib) {
+  const t = trackByNum(num); if (!t || !t.fxn || !pop) return;
+  pop.innerHTML = `<button class="x" data-uclose="1" aria-label="Fechar">×</button><h3>EFFECT ${t.fxn} · PROGRAMA</h3>
+    <div class="fxconf">Trocar <b>${esc(t.fxname || "—")}</b> por <b>${esc(fxLibName(lib))}</b>?
+    <p>Os ajustes atuais do EFFECT ${t.fxn} vão ser trocados pelos desse programa.${t.fxedit ? " Ele foi mexido na mesa depois de chamado: essas mudanças se perdem." : ""}</p></div>
+    <div class="fxbtns"><button data-fxback="${num}">Voltar</button><button class="go" data-fxgo="${num}.${lib}">Trocar</button></div>`;
 }
 function openSyncPop(btn) {
   const f = curFx(), p = f && pByName(f, "DelaySync"); if (!p) return;

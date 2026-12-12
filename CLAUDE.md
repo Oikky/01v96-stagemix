@@ -97,7 +97,11 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   `F0 43 1n 3E 7F 10 ff mh ml ch cl F7`, ff 0x04 = EFF LIB RECALL, número 1-128, canal = efeito 0-3 (`Y.eff_lib_recall`).
   No EFFECT 1: library 2 -> virou Reverb Room (nome, tipo, Last=2); library 1 -> voltou Reverb Hall. Funções 0x20+ = STORE: NUNCA mandar.
   Mesma mensagem com ff 0x00 = SCENE RECALL (número 0-99, canal 256), 0x01 EQ, 0x02 GATE, 0x03 COMP, 0x06 CANAL.
-  Próximo (decisão do usuário): botão na tela FX pra escolher o programa (lista dos presets/libraries).
+  Tela FX (2026-12-12): painel do efeito > "Trocar o programa" > Escolher abre a lista (presets 1-44 do manual em grupos,
+  atual marcado, HQ.Pitch/Freeze só no EFFECT 1/2) > confirmação > página manda `x.<efeito>=<library>`; servidor manda só o RECALL
+  (repetição em 4 s ignorada) e relê nome/tipo. TRACK ganhou campo 15 = library chamada, 16 = EditFlag (avisa que mudanças se perdem).
+  A mesa não diz o nome das libraries do usuário (45-128): o servidor guarda em `fxlibs.json` (fora do git) quando uma está carregada.
+  Recall feito NA MESA chega como Function call e atualiza a página. Respeita o LOCK. Testado só no simulador.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)
