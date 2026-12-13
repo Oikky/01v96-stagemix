@@ -72,6 +72,8 @@ class Mixer:
         self.recent = deque(maxlen=60)
         self.link = None
         self.sync_busy = False
+        self.sync_again = False   # pediram outra leitura no meio de uma (troca de cena)
+        self.faltou = []       # o que a mesa não respondeu na última leitura completa (pro /diag)
 
     # ----- valores -----
     def get(self, name, ch):
@@ -170,45 +172,77 @@ class Mixer:
             if n % 24 == 0:
                 time.sleep(0.03)   # muita coisa de uma vez e a mesa perde respostas
 
+    def read(self, keys, rounds=8):
+        """Pede os parâmetros (nome, canal) e pede DE NOVO os que não responderam: numa rajada grande a mesa
+        (ou o USB) perde respostas, e aí o nome saía faltando letra. Devolve o que ficou sem resposta."""
+        with self.lock:
+            self.got.difference_update(keys)
+        pend, parado = list(keys), 0
+        for _ in range(rounds):
+            self._burst([Y.request(self.dev, n, c) for n, c in pend])
+            left, quiet = len(pend), time.time()
+            while left and time.time() - quiet < 0.4:   # espera enquanto ainda estiver chegando resposta
+                time.sleep(0.05)
+                with self.lock:
+                    now = sum(k not in self.got for k in pend)
+                if now != left:
+                    left, quiet = now, time.time()
+            with self.lock:
+                rest = [k for k in pend if k not in self.got]
+            parado = parado + 1 if len(rest) == len(pend) else 0
+            pend = rest
+            if not pend or parado >= 2:   # o que sobrou a mesa não responde mesmo
+                break
+        return pend
+
     def sync(self, full=True, channels=None):
-        if not self.link or self.sync_busy:
+        if not self.link:
+            return
+        if self.sync_busy:
+            self.sync_again = True
             return
         self.sync_busy = True
         try:
-            d = self.dev
             chs = channels if channels is not None else range(NCH)
-            msgs = []
+            keys = []
+            if full:   # nomes primeiro: é o que aparece na tela
+                for c in chs:
+                    keys += [("ch.name%d" % i, c) for i in range(20)]
+                for a in range(NAUX):
+                    keys += [("aux.name%d" % i, a) for i in range(20)]
+                keys += [("st.name%d" % i, 0) for i in range(20)]
             for c in chs:
-                msgs += [Y.request(d, n, c) for n in Y.CH_PARAMS]
+                keys += [(n, c) for n in Y.CH_PARAMS]
             for a in range(NAUX):
-                msgs += [Y.request(d, "aux.on", a), Y.request(d, "aux.fader", a)]
-            msgs += [Y.request(d, "st.on", 0), Y.request(d, "st.fader", 0), Y.request(d, "st.bal", 0)]
-            self._burst(msgs)
+                keys += [("aux.on", a), ("aux.fader", a)]
+            keys += [("st.on", 0), ("st.fader", 0), ("st.bal", 0)]
+            faltou = self.read(keys)
             if full:
-                msgs = [Y.request(d, "scene.title%d" % i, 0) for i in range(16)]
+                keys = [("scene.title%d" % i, 0) for i in range(16)]
                 # efeitos: qual AUX entra em cada um (canal = efeito, índice 0/1 = entrada; conferido na mesa) e o programa
                 for e in range(NFX):
-                    msgs += [Y.request(d, "fx.in%d" % i, e) for i in (0, 1)]
-                    msgs += [Y.request(d, "fx.title%d" % i, e) for i in range(16)]
-                    msgs.append(Y.request(d, "fx.tipo", e))
-                # biblioteca: só pedidos de leitura, pra descobrir qual é a de efeitos (aparece no /diag)
-                msgs += [Y.request(d, "lib%02X.%d" % (el, i), 0) for el in Y.LIB_EL for i in range(6)]
+                    keys += [("fx.in%d" % i, e) for i in (0, 1)]
+                    keys += [("fx.title%d" % i, e) for i in range(16)]
+                    keys.append(("fx.tipo", e))
                 # 0x11 = kBackupMemoryEfLibrary (planilha), um "canal" por efeito: lê os 4 (só leitura)
-                msgs += [Y.request(d, "lib11.%d" % i, e) for e in range(1, NFX) for i in range(6)]
+                keys += [("lib11.%d" % i, e) for e in range(NFX) for i in range(3)]
+                faltou += self.read(keys)
+                # o resto da biblioteca é só curiosidade pro /diag: um pedido só, sem insistir
+                self._burst([Y.request(self.dev, "lib%02X.%d" % (el, i), 0) for el in Y.LIB_EL for i in range(6)]
+                            + [Y.request(self.dev, "lib11.%d" % i, e) for e in range(NFX) for i in range(3, 6)])
+                keys = []
                 for c in chs:
-                    msgs += [Y.request(d, "ch.name%d" % i, c) for i in range(20)]
+                    keys += [(n, c) for n in Y.DYN_PARAMS]
                 for a in range(NAUX):
-                    msgs += [Y.request(d, "aux.name%d" % i, a) for i in range(20)]
-                msgs += [Y.request(d, "st.name%d" % i, 0) for i in range(20)]
-                self._burst(msgs)
-                msgs = []
-                for c in chs:
-                    msgs += [Y.request(d, n, c) for n in Y.DYN_PARAMS]
-                for a in range(NAUX):
-                    msgs += [Y.request(d, n, a) for n in Y.AUX_DYN_PARAMS]
-                self._burst(msgs)
+                    keys += [(n, a) for n in Y.AUX_DYN_PARAMS]
+                faltou += self.read(keys)
+                self.faltou = faltou
+                log("mesa lida: %s" % ("%d parâmetros sem resposta" % len(faltou) if faltou else "tudo respondido"))
         finally:
             self.sync_busy = False
+        if self.sync_again:
+            self.sync_again = False
+            self.sync(full=True)
 
     def sync_channel_dyn(self, n):
         if self.link:
@@ -740,6 +774,8 @@ def diag_text():
         for e in range(NFX):
             vals = [MIX.v.get(("lib11.%d" % i, e), "-") for i in range(6)]
             out.append("    EFFECT %d: Now=%s Last=%s Edit=%s | %s" % (e + 1, vals[0], vals[1], vals[2], MIX.fx_title(e) or "-"))
+    out += ["", "sem resposta na última leitura: %d" % len(MIX.faltou)]
+    out += ["  %s ch%d" % (n, c + 1) for n, c in MIX.faltou[:40]]
     an = RTA["an"]
     out += ["", "RTA: entrada de áudio %s | %s | AUX %d com: %s" % (RTA["dev"], an.erro if an and an.erro else "%d Hz, último quadro há %.1f s" % (an.sr, now - an.at) if an and an.at else "sem áudio",
                                                                 RTA_AUX, "canal %d" % RTA["on"] if RTA["on"] else "nenhum canal")]
