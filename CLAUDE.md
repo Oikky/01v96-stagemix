@@ -116,6 +116,9 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   Agora só sai quadro com áudio novo, e um vigia reabre a entrada após 3 s sem som (`STALL` em `rta.py`, contagem no /diag).
 - Linha de pico vermelha: cai 4 dB/s; HOLD deixa parada.
 
+- Leitura da mesa (2026-12-13): numa rajada a mesa perde mais da metade das respostas (nomes faltando letra, valores no
+  padrão). `Mixer.read` pede de novo o que faltou. A leitura completa leva ~100 s na mesa real; log "mesa lida" e /diag.
+
 Limites da mesa: sem ganho analógico/phantom por MIDI.
 Ainda não implementado: efeitos internos (REV/DELAY da mesa).
 
