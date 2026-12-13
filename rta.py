@@ -25,13 +25,16 @@ class WAVEHDR(ctypes.Structure):
 
 
 CALLBACK_EVENT, WHDR_DONE = 0x50000, 1
+STALL = 3.0   # segundos sem chegar áudio: a captura travou (USB engasgou, Q12 saiu e voltou...), abre de novo
 winmm.waveInOpen.argtypes = [ctypes.POINTER(ctypes.c_void_p), wt.UINT, ctypes.POINTER(WAVEFORMATEX), ctypes.c_size_t, ctypes.c_size_t, wt.DWORD]
 for fn in ("waveInPrepareHeader", "waveInUnprepareHeader", "waveInAddBuffer"):
     getattr(winmm, fn).argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), wt.UINT]
-winmm.waveInStart.argtypes = [ctypes.c_void_p]
+for fn in ("waveInStart", "waveInStop", "waveInReset", "waveInClose"):
+    getattr(winmm, fn).argtypes = [ctypes.c_void_p]
 kernel32.CreateEventW.restype = ctypes.c_void_p
 kernel32.CreateEventW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.BOOL, ctypes.c_void_p]
 kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, wt.DWORD]
+kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 
 def input_names():
@@ -107,67 +110,123 @@ def to_hex(db):   # formato da página: byte = (dB + 120) * 2
 
 
 class Analyzer:
-    """Grava da entrada 'dev' (ou gera som de teste com dev=None) e guarda o último espectro em self.hex"""
+    """Grava da entrada 'dev' (ou gera som de teste com dev=None) e guarda o último espectro em self.hex.
+    Só sai espectro novo quando chega áudio novo; se o áudio parar, a captura é aberta de novo sozinha."""
 
-    def __init__(self, dev=None, fps=20):
-        self.dev, self.fps = dev, fps
+    def __init__(self, dev=None, fps=20, log=print):
+        self.dev, self.fps, self.log = dev, fps, log
+        self.name = input_names()[dev] if dev is not None else ""   # o número muda se a Q12 for replugada; o nome não
         self.hex, self.at, self.sr, self.erro = "", 0.0, 48000, ""
+        self.got, self.heard, self.gen, self.reopens, self.h = 0, 0.0, 0, 0, None
         self.buf = array.array("f", [0.0] * N)
         self.lock = threading.Lock()
-        threading.Thread(target=self._capture if dev is not None else self._fake, daemon=True).start()
+        threading.Thread(target=self._watch if dev is not None else self._fake, daemon=True).start()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def _push(self, samples):
         with self.lock:
             n = len(samples)
+            if not n:
+                return
             if n >= N:
                 self.buf = array.array("f", samples[-N:])
             else:
                 del self.buf[:n]; self.buf.extend(samples)
+            self.got += n
 
     def _loop(self):
+        done = 0
         while True:
             t0 = time.time()
-            if not self.erro:
-                with self.lock:
-                    x = self.buf.tolist()
+            with self.lock:
+                got = self.got
+                x = self.buf.tolist() if got != done else None
+            if x is not None:   # sem áudio novo não repete o quadro velho (a página apaga o RTA em vez de congelar)
+                done = got
                 self.hex, self.at = to_hex(bands(power(x), self.sr)), time.time()
             time.sleep(max(0.005, 1 / self.fps - (time.time() - t0)))
 
-    def _capture(self):
+    def _watch(self):
+        """Vigia a captura. Cada tentativa roda numa thread própria: se o Windows travar até dentro de uma chamada,
+        ela é largada pra trás e outra começa."""
+        said = ""
+        while True:
+            self.gen += 1
+            self.heard = start = time.time()
+            t = threading.Thread(target=self._record, args=(self.gen,), daemon=True)
+            t.start()
+            while t.is_alive() and time.time() - self.heard < STALL:
+                time.sleep(0.25)
+            if self.heard > start:   # tinha áudio e parou
+                self.erro, said = "o áudio parou, abrindo a entrada de novo", ""
+            elif not self.erro:
+                self.erro = "a entrada não manda áudio, tentando de novo"
+            if self.erro != said:   # no log só quando muda (com a Q12 desligada tentaria pra sempre)
+                said = self.erro
+                self.log("RTA: %s" % said)
+            self.gen += 1   # manda a tentativa velha fechar
+            t.join(1)
+            self.reopens += 1
+            time.sleep(1)
+
+    def _record(self, gen):
+        try:
+            self._session(gen)
+        except Exception as e:
+            self.erro = "falha na captura do áudio: %s" % e
+
+    def _session(self, gen):
+        names = input_names()
+        dev = names.index(self.name) if self.name in names else find_input(names, None)
+        if dev is None:
+            self.erro = "a entrada %s sumiu do Windows, esperando voltar" % self.name
+            return
         h = ctypes.c_void_p()
         ev = kernel32.CreateEventW(None, False, False, None)
-        while True:   # se falhar (ex.: microfone bloqueado na privacidade do Windows), tenta de novo a cada 5 s
-            r = 0
-            for sr in (48000, 44100):   # mono 16 bits; o Windows converte se a interface for estéreo
-                fmt = WAVEFORMATEX(1, 1, sr, sr * 2, 2, 16, 0)
-                r = winmm.waveInOpen(ctypes.byref(h), self.dev, ctypes.byref(fmt), ev, 0, CALLBACK_EVENT)
-                if r == 0:
-                    self.sr = sr
-                    break
+        r = 0
+        for sr in (48000, 44100):   # mono 16 bits; o Windows converte se a interface for estéreo
+            fmt = WAVEFORMATEX(1, 1, sr, sr * 2, 2, 16, 0)
+            r = winmm.waveInOpen(ctypes.byref(h), dev, ctypes.byref(fmt), ev, 0, CALLBACK_EVENT)
             if r == 0:
-                self.erro = ""
+                self.sr = sr
                 break
+        if r:   # ex.: microfone bloqueado na privacidade do Windows
+            kernel32.CloseHandle(ev)
             self.erro = "não consegui abrir a entrada de áudio %d (erro %d%s), tentando de novo" % (
-                self.dev, r, ": microfone bloqueado? Windows > Privacidade > Microfone" if r == 1 else "")
-            time.sleep(5)
+                dev, r, ": microfone bloqueado? Windows > Privacidade > Microfone" if r == 1 else "")
+            return
         nb = self.sr // 40   # blocos de 25 ms
         bufs = [ctypes.create_string_buffer(nb * 2) for _ in range(6)]
         hdrs = [WAVEHDR(ctypes.cast(b, ctypes.c_void_p), nb * 2) for b in bufs]
-        for hd in hdrs:
-            winmm.waveInPrepareHeader(h, ctypes.byref(hd), ctypes.sizeof(hd))
-            winmm.waveInAddBuffer(h, ctypes.byref(hd), ctypes.sizeof(hd))
-        winmm.waveInStart(h)
-        i = 0
-        while True:
-            hd = hdrs[i]
-            while not hd.dwFlags & WHDR_DONE:
-                kernel32.WaitForSingleObject(ev, 200)
-            raw = array.array("h", bufs[i].raw[:hd.dwBytesRecorded])
-            self._push([v / 32768 for v in raw])
-            hd.dwFlags &= ~WHDR_DONE
-            winmm.waveInAddBuffer(h, ctypes.byref(hd), ctypes.sizeof(hd))
-            i = (i + 1) % len(hdrs)
+        try:
+            for hd in hdrs:
+                winmm.waveInPrepareHeader(h, ctypes.byref(hd), ctypes.sizeof(hd))
+                winmm.waveInAddBuffer(h, ctypes.byref(hd), ctypes.sizeof(hd))
+            winmm.waveInStart(h)
+            self.h, i = h, 0
+            while gen == self.gen:
+                hd = hdrs[i]
+                if not hd.dwFlags & WHDR_DONE:
+                    kernel32.WaitForSingleObject(ev, 200)
+                    continue
+                raw = array.array("h", bufs[i].raw[:hd.dwBytesRecorded])
+                self._push([v / 32768 for v in raw])
+                if raw:
+                    if self.erro:
+                        self.erro = ""
+                        self.log("RTA: áudio chegando")
+                    self.heard = time.time()
+                hd.dwFlags &= ~WHDR_DONE
+                r = winmm.waveInAddBuffer(h, ctypes.byref(hd), ctypes.sizeof(hd))
+                if r:
+                    raise OSError("waveInAddBuffer erro %d" % r)
+                i = (i + 1) % len(hdrs)
+        finally:
+            winmm.waveInReset(h)
+            for hd in hdrs:
+                winmm.waveInUnprepareHeader(h, ctypes.byref(hd), ctypes.sizeof(hd))
+            winmm.waveInClose(h)
+            kernel32.CloseHandle(ev)
 
     def _fake(self):   # simulador: ruído rosa-ish + uma "microfonia" em 2,5 kHz que vai e volta
         self.sr, t, last = 48000, 0, 0.0

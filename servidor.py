@@ -743,6 +743,8 @@ def diag_text():
     an = RTA["an"]
     out += ["", "RTA: entrada de áudio %s | %s | AUX %d com: %s" % (RTA["dev"], an.erro if an and an.erro else "%d Hz, último quadro há %.1f s" % (an.sr, now - an.at) if an and an.at else "sem áudio",
                                                                 RTA_AUX, "canal %d" % RTA["on"] if RTA["on"] else "nenhum canal")]
+    if an and an.dev is not None and an.reopens:
+        out.append("RTA: captura reaberta %d vezes desde que o servidor ligou" % an.reopens)
     out += ["", "versão: %s | atualização automática: %s" % (VERSAO[:7] or "?", AUTO["estado"])]
     out += ["", "mensagem f0 43 10 3e 0d 7f f7 recebida %d vezes (não mostrada abaixo)" % MIX.heartbeat]
     out += ["", "últimas mensagens:"] + ["  " + x for x in list(MIX.recent)[::-1]]
@@ -956,7 +958,7 @@ def main():
     k = rta.find_input(auds, a.audio)
     if k is not None:
         RTA["dev"] = "%d: %s" % (k, auds[k])
-        RTA["an"] = rta.Analyzer(k)
+        RTA["an"] = rta.Analyzer(k, log=log)
     elif a.simular and a.audio is None:
         RTA["dev"] = "simulada (ruído + apito em 2,5 kHz)"
         RTA["an"] = rta.Analyzer(None)
@@ -970,7 +972,7 @@ def main():
             k = rta.find_input(names, a.audio)
             if k is not None:
                 RTA["dev"] = "%d: %s" % (k, names[k])
-                RTA["an"] = rta.Analyzer(k)
+                RTA["an"] = rta.Analyzer(k, log=log)
                 log("RTA: entrada de áudio %s (apareceu agora)" % RTA["dev"])
     if not RTA["an"] and not (a.audio and str(a.audio).isdigit()):
         threading.Thread(target=rta_wait, daemon=True).start()

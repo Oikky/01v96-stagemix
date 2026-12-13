@@ -112,6 +112,8 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
 - Botão RTA ON/OFF no EQ (salvo na página, respeita o LOCK): a página manda `r.<canal>` no ping; o servidor (`rta_route`) põe só esse canal
   no AUX 6 (PRE, ON, 0 dB) e zera os outros 31; sem pedido há 2,5 s (fechou o EQ, desligou), zera o AUX 6 em todos. O AUX 6 fica só pro RTA (era o 8; trocado a pedido em 2026-12-12, `RTA_AUX` no servidor).
   PENDENTE na mesa real: conferir PRE = 1, AUX 5/6 sem par estéreo, nível na Q12.
+- Travamento (2026-12-13, no PC da igreja): a winmm parou de entregar áudio sem erro e o servidor repetia o último quadro.
+  Agora só sai quadro com áudio novo, e um vigia reabre a entrada após 3 s sem som (`STALL` em `rta.py`, contagem no /diag).
 - Linha de pico vermelha: cai 4 dB/s; HOLD deixa parada.
 
 Limites da mesa: sem ganho analógico/phantom por MIDI.
