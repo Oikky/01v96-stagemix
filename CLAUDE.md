@@ -56,6 +56,7 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   recarrega sozinha quando muda. Estado no /diag ("versão | atualização automática").
 - Por isso: nada de importante deve ser editado direto no PC da igreja (é sobrescrito; fica só no stash).
 - Claude: `git pull` antes de começar a mexer; toda mudança aprovada vira commit + `git push origin main`
+- Colaborador luizgubatera10: também faz push direto na `main`, sem PR e sem passar pelo Ikky (ele autorizou). Mesmo fluxo acima: `git pull` antes, commit curto, `git push origin main`.
   (permissões em `.claude\settings.json`, sem pedir confirmação).
 
 ## Início automático e app
