@@ -61,6 +61,22 @@ TESTAR SEM A MESA
 INICIAR (simulador sem mesa).bat -> abre uma 01V96 de mentira com nomes de canais de exemplo.
 
 
+USAR SEM WI-FI (HOTSPOT DO NOTEBOOK)
+------------------------------------
+Sem rede Wi-Fi no local, o próprio notebook vira o Wi-Fi e o celular conecta direto nele.
+1. Deixe o Wi-Fi do notebook LIGADO (o botão), mesmo sem rede nenhuma: se desligar, o hotspot cai.
+2. Abra INICIAR SEM WIFI.bat. Ele liga o "Hotspot móvel" do Windows, abre o servidor
+   (só se ainda não estiver rodando) e mostra o nome da rede, a senha e o endereço.
+   Se aparecer "NÃO CONSEGUI LIGAR O HOTSPOT": Configurações > Rede e Internet > Hotspot móvel > Ativado.
+3. No celular: conecte nessa rede e abra o endereço (normalmente http://192.168.137.1:8096).
+- Se a página não abrir no celular: libere o python desta pasta no firewall do Windows
+  (Painel de Controle > Firewall do Windows > Permitir um aplicativo). A janela avisa se faltar.
+- O celular fica sem internet enquanto estiver no hotspot, e o ATUALIZAR.bat não funciona sem internet.
+- Se o hotspot desligar sozinho quando ninguém está conectado: em Hotspot móvel, desligue a "Economia de energia".
+- Testado no notebook da igreja (com o simulador): o hotspot liga depois de reiniciar, sem rede nenhuma,
+  e a página abre no celular. Ainda não testado com a mesa real.
+
+
 ARQUIVOS
 --------
 servidor.py          ponte (web + tradução pra SysEx da 01V96) e simulador
@@ -71,3 +87,4 @@ tabelas_01v96.json   tabelas de valores (fader, Q, frequência, ratio, tempos)
 referencia\          planilha oficial "01V96 V2 Parameter Change List"
 drivers\             driver Yamaha USB-MIDI
 python\              Python portátil (não precisa instalar)
+hotspot.ps1          usado pelo INICIAR SEM WIFI.bat (liga o hotspot e mostra o endereço)
