@@ -103,6 +103,10 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   (repetição em 4 s ignorada) e relê nome/tipo. TRACK ganhou campo 15 = library chamada, 16 = EditFlag (avisa que mudanças se perdem).
   A mesa não diz o nome das libraries do usuário (45-128): o servidor guarda em `fxlibs.json` (fora do git) quando uma está carregada.
   Recall feito NA MESA chega como Function call e atualiza a página. Respeita o LOCK. Testado só no simulador.
+- Tipo de curva do EQ (2026-12-18): botão desenho + ▼ no cabeçalho do EQ (no celular, ao lado do botão EQ), só nas bandas L/H.
+  Tabela #11: LOW 41 = Low Shelving, 44 = HPF; HIGH 42 = High Shelving, 43 = LPF (cada um só na sua banda). Página manda
+  `t.<canal>.<0|3>=pk|sh|fl|on|off`; HPF/LPF liga `eq.hpfOn`/`eq.lpfOn` (= ON/OFF na caixinha azul, no lugar do Gain); Peaking
+  volta no último Q normal (`last_q`, ou 0.70). Arrasto do Q agora só vai de 0.10 a 10. Vale pro EQ dos AUX. Testado só no simulador.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
 ## RTA (2026-12-12)

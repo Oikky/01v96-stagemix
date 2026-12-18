@@ -204,9 +204,13 @@ if (/[?&]app=1/.test(location.search)) {
   .kbar { flex: 1; min-width: 0; height: 57px; border-radius: 29px; background: #262626; display: flex; align-items: center; padding: 0 8px; gap: 10px; }
   .kbar .kp { height: 45px; padding: 0 16px 0 8px; border-radius: 23px; background: #474747; display: flex; align-items: center; gap: 8px; font-size: 23px; font-weight: 700; color: #ececec; white-space: nowrap; overflow: hidden; }
   .kbar .kp i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #ececec; display: grid; place-items: center; font-style: normal; font-size: 19px; font-weight: 400; flex: none; }
-  .kbar .ks { margin-left: auto; height: 45px; min-width: 134px; border-radius: 23px; background: #474747; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 0 16px; }
-  .kbar .ks svg { width: 44px; height: 24px; fill: none; stroke: #f2f2f2; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .kbar .ks b { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid #e6e6e6; }
+  .ks { margin-left: auto; height: 45px; min-width: 134px; border-radius: 23px; background: #474747; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 0 16px; }
+  .ks svg { width: 44px; height: 24px; fill: none; stroke: #f2f2f2; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .ks b { width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid #e6e6e6; }
+  .ks:disabled { cursor: default; } .ks:disabled svg { opacity: .4; } .ks:disabled b { visibility: hidden; }
+  .ks.ksph { display: none; }
+  .btpop button svg { width: 44px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .btpop button { min-height: 48px; font-size: 17px; gap: 12px; }
 
   /* medidores das telas de canal: escala 3/6/12/20/30/60 igual à do StageMix (posições medidas nas fotos) */
   .mcol { flex: none; display: flex; flex-direction: column; align-items: center; min-height: 0; }
@@ -264,6 +268,10 @@ if (/[?&]app=1/.test(location.search)) {
   .eqh text { fill: #e6e6e6; font-size: 17px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
   .eqh.sel circle { fill: url(#hgs); r: 21px; }
   .eqh.sel text { fill: #555; font-size: 24px; }
+  .eqh.off { opacity: .45; }
+  .eqpop .er.etog { cursor: pointer; width: 100%; }
+  .eqpop .er.etog b { min-width: 0; padding: 2px 12px; border-radius: 12px; background: #4a4a4a; font-weight: 700; font-size: 16px; }
+  .eqpop .er.etog b.lit { background: linear-gradient(var(--lit-hi), var(--lit-lo)); color: #141414; }
   .eqpop { position: absolute; z-index: 3; border: 2px solid #1517f0; background: rgba(0, 0, 0, .55); padding: 6px 12px 6px 14px; min-width: 190px; }
   .eqpop .er { display: flex; align-items: center; gap: 8px; height: 35px; font-size: 18px; color: #f0f0f0; touch-action: none; cursor: ns-resize; }
   .eqpop .er span { width: 48px; text-align: right; }
@@ -518,6 +526,7 @@ if (/[?&]app=1/.test(location.search)) {
     .tpill { height: 40px; min-width: 0; padding: 0 12px; font-size: 19px; }
     .tpill .wm { width: 26px; height: 26px; top: 6px; left: 4px; }
     .kbar { display: none; }
+    .ks.ksph { display: flex; height: 40px; min-width: 0; padding: 0 14px; gap: 12px; border-radius: 20px; }
     .phsel { display: flex; }
     .outm { width: 40px; padding-top: 0; } .outm .vm { width: 30px; --bx: 9px; } .outm .vs2 { display: none; }
     .outm .ml { font-size: 13px; } .outm .mo { font-size: 9px; margin-top: 2px; }
@@ -586,7 +595,7 @@ if (/[?&]app=1/.test(location.search)) {
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0ms !important; } }
   body.locked .ctl, body.locked .on, body.locked .cue, body.locked .val, body.locked .tp, body.locked .tpill, body.locked .chip.ph,
-  body.locked .vbtn, body.locked .etype, body.locked .eqh, body.locked .pill2 { pointer-events: none; }
+  body.locked .vbtn, body.locked .etype, body.locked .ks, body.locked .eqpop .etog, body.locked .eqh, body.locked .pill2 { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1183,6 +1192,8 @@ document.addEventListener("click", e => {
   if (d.pkv) { delete pkHold[d.pkv]; render(); toast("Pico zerado"); return; }
   if (b.classList.contains("back")) { ui.view = "home"; saveUi(); render(); return; }
   if (locked) { toast("Tela travada: segure LOCK"); return; }
+  if (d.btsel) { openBtMenu(b); return; }
+  if (d.btype) { sendFx("t." + d.bt, `t.${d.bt}=${d.btype}`); closePop(); sig.chk = ""; return; }
   if (d.rtaon) { ui.rta = !ui.rta; rtaPk = null; lastPing = 0; saveUi(); b.classList.toggle("lit", ui.rta); drawEqNow(); return; }   // mexe no AUX 6 da mesa: respeita o LOCK
   if (b.classList.contains("val")) { openStepper(b); return; }
   if (d.on !== undefined) {
@@ -1867,8 +1878,19 @@ function chHeadHTML(t, f, view) {
   const pill = view === "input" ? `<div class="tpill" style="background:none;box-shadow:none;padding-left:0">${WM.input}<span>INPUT</span></div>`
     : `<button class="tpill${f && f.enabled ? " lit" : ""}" ${f ? `data-bypass="${f.t}.${f.f}"` : "disabled"}>${WM[view]}<span>${CH_VIEWS[view]}</span></button>`;
   let bar = "";
-  if (f && (view === "eq" || view === "comp")) bar = `<div class="kbar"><div class="kp"><i>1</i>${esc(fxShort(f.name))}</div>${view === "eq" ? `<div class="ks"><svg viewBox="0 0 44 24" id="bshape"></svg><b></b></div>` : ""}</div>`;
-  return `<div class="ch-h">${pill}${bar}${phoneSel(t)}</div>`;
+  if (f && (view === "eq" || view === "comp")) bar = `<div class="kbar"><div class="kp"><i>1</i>${esc(fxShort(f.name))}</div>${view === "eq" ? KS_HTML() : ""}</div>`;
+  return `<div class="ch-h">${pill}${bar}${f && view === "eq" ? KS_HTML(" ksph") : ""}${phoneSel(t)}</div>`;
+}
+// botão do tipo de curva (desenho + ▼), como no TF StageMix: só nas bandas LOW e HIGH do EQ da 01V96
+const KS_HTML = (cls = "") => `<button class="ks${cls}" data-btsel="1" disabled aria-label="Tipo de curva"><svg viewBox="0 0 44 24" class="bshape"></svg><b></b></button>`;
+const BT_BANDS = { low: 0, high: 3 };   // banda da página -> banda do comando t.<canal>.<banda>
+const btKind = t => t === "ls" || t === "hs" ? "sh" : isFilt(t) ? "fl" : "pk";
+const btOpts = band => band === 0 ? [["pk", "Peaking", "pk"], ["sh", "Low Shelf", "ls"], ["fl", "HPF", "hp"]] : [["pk", "Peaking", "pk"], ["sh", "High Shelf", "hs"], ["fl", "LPF", "lp"]];
+function openBtMenu(btn) {
+  const t = selTrack(), f = t && chPlugin("eq", t), b = f && eqBands(f)[ui.eqBand], band = b && BT_BANDS[b.label.toLowerCase()];
+  if (band === undefined) return;
+  const cur = btKind(b.type);
+  openPop(`<div class="listpop btpop">${btOpts(band).map(([k, l, sh]) => `<button data-btype="${k}" data-bt="${t.num}.${band}" class="${k === cur ? "sel" : ""}"><svg viewBox="0 0 44 24"><path d="${SHAPES[sh]}"/></svg>${l}</button>`).join("")}</div>`, btn);
 }
 const SHAPES = { pk: "M2 18h12c4 0 4-12 8-12s4 12 8 12h12", ls: "M2 6h10c6 0 6 12 12 12h18", hs: "M2 18h18c6 0 6-12 12-12h10", hp: "M2 22c6-14 8-16 14-16h26", lp: "M2 6h26c6 0 8 2 14 16",
   no: "M2 8h16c2 0 3 12 4 12s2-12 4-12h16", bp: "M2 22c8 0 12-16 20-16s12 16 20 16", ap: "M2 14h40" };
@@ -1879,13 +1901,13 @@ function drawEq(box, t, f) {
   if (!W || !H) return;
   const m = f ? eqModel(f) : { bands: [], vals: [], coefs: [], fs: ana.sr || 48000, global: 0 };
   const shorts = bandShorts(m.bands), hk = m.bands.map(b => b.label + b.type + b.on).join(",");
-  if (!m.bands[ui.eqBand]?.on) { const k = m.bands.findIndex(b => b.on); if (k >= 0) ui.eqBand = k; }
+  if (!m.bands[ui.eqBand]) ui.eqBand = 0;
   if (W !== gW || H !== gH || svg._hk !== hk) {
     gW = W; gH = H; svg._hk = hk;
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const g = eqGridSVG(W, H);
-    svg.innerHTML = g.lo + `<path class="rta"/><path class="rtapk"/>` + g.hi + `<path class="cvf"/><path class="cv"/>` + m.bands.map((b, i) => b.on
-      ? `<g class="eqh${i === ui.eqBand ? " sel" : ""}" data-band="${i}" data-fk="${fmtKey(f, b.freq)}"${b.gain && hasGain(b.type) ? ` data-gk="${fmtKey(f, b.gain)}"` : ""}><circle r="17"/><text>${shorts[i]}</text></g>` : "").join("");
+    svg.innerHTML = g.lo + `<path class="rta"/><path class="rtapk"/>` + g.hi + `<path class="cvf"/><path class="cv"/>` + m.bands.map((b, i) =>
+      `<g class="eqh${i === ui.eqBand ? " sel" : ""}${b.on ? "" : " off"}" data-band="${i}" data-fk="${fmtKey(f, b.freq)}"${b.gain && hasGain(b.type) && b.on ? ` data-gk="${fmtKey(f, b.gain)}"` : ""}><circle r="17"/><text>${shorts[i]}</text></g>`).join("");
     box.querySelector("#eqpop")?.remove();
     box.querySelector(".chg").insertAdjacentHTML("beforeend", `<div class="eqpop" id="eqpop"></div>`);
     sig.chk = "";
@@ -1923,12 +1945,15 @@ function drawEq(box, t, f) {
   // caixinha azul com Freq / Gain / Q da banda escolhida (arraste cada linha pra cima/baixo)
   const popEl = box.querySelector("#eqpop"), b = m.bands[clamp(ui.eqBand, 0, m.bands.length - 1)];
   if (!popEl || !b) return;
-  const pk = "eq" + ui.eqBand + m.bands.length + b.type;
+  const band = BT_BANDS[b.label.toLowerCase()], pk = "eq" + ui.eqBand + m.bands.length + b.type + b.on + t.num;
   if (sig.chk !== pk) {
     sig.chk = pk;
     const row = (p, l, u) => p ? `<div class="er ctl" data-k="param" data-axis="y" data-key="${fmtKey(f, p)}"><span>${l}</span><b data-fmt="${fmtKey(f, p)}"${u ? ` data-u="${u}"` : ""}></b></div>` : "";
-    popEl.innerHTML = row(b.freq, "Freq", "hz") + (hasGain(b.type) ? row(b.gain, "Gain", "db") : "") + row(b.q, b.bw ? "BW" : "Q");
-    const sh = box.querySelector("#bshape"); if (sh) sh.innerHTML = `<path d="${SHAPES[b.type] || SHAPES.pk}"/>`;
+    // shelving/HPF/LPF da 01V96 não têm Q (o "Q" é o próprio tipo); filtro: liga/desliga no lugar do Gain
+    const qRow = b.q && !(band !== undefined && isNaN(numOf(b.q.fmt))) ? row(b.q, b.bw ? "BW" : "Q") : "";
+    const tog = band !== undefined && isFilt(b.type) ? `<button class="er etog" data-btype="${b.on ? "off" : "on"}" data-bt="${t.num}.${band}"><span>${b.type === "hp" ? "HPF" : "LPF"}</span><b class="${b.on ? "lit" : ""}">${b.on ? "ON" : "OFF"}</b></button>` : "";
+    popEl.innerHTML = row(b.freq, "Freq", "hz") + (hasGain(b.type) ? row(b.gain, "Gain", "db") : "") + tog + qRow;
+    box.querySelectorAll(".bshape").forEach(sh => { sh.innerHTML = `<path d="${SHAPES[b.type] || SHAPES.pk}"/>`; sh.parentNode.disabled = band === undefined; });
     syncParams(box, f);
   }
   if (selXY) {

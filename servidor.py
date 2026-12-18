@@ -480,12 +480,36 @@ def tab_spec(name, table):
                 from_norm=lambda p: keys[int(round(p * (len(keys) - 1)))], from_val=lambda v: Y.nearest(table, max(v, 0.01), log=True))
 
 
-Q_LISTS = {   # ordem do arrasto: tipo especial primeiro, depois Q de largo (0.10) a estreito (10.0)
-    "eq.lowQ": [44, 41] + list(range(40, -1, -1)),
+Q_LISTS = {   # ordem do arrasto: Q de largo (0.10) a estreito (10.0); shelving/HPF/LPF só pelo seletor de tipo
+    "eq.lowQ": list(range(40, -1, -1)),
     "eq.lmQ": list(range(40, -1, -1)),
     "eq.hmQ": list(range(40, -1, -1)),
-    "eq.hiQ": [43, 42] + list(range(40, -1, -1)),
+    "eq.hiQ": list(range(40, -1, -1)),
 }
+# tipo de curva das bandas LOW (0) e HIGH (3), tabela PRM #11: o Q 41-44 é o tipo; hpfOn/lpfOn = liga/desliga do filtro
+EQ_BANDS = {0: ("eq.lowQ", 41, 44, "eq.hpfOn"), 3: ("eq.hiQ", 42, 43, "eq.lpfOn")}
+Q_NORMAL = 23   # 0.70: Q de volta pro Peaking quando a banda nunca teve um Q normal
+last_q = {}     # (chave do Q, canal) -> último Q normal (0-40), pra voltar nele quando sai do shelving/filtro
+
+
+def eq_set_type(n, band, kind):
+    """t.<n>.<banda>=pk|sh|fl|on|off: Peaking, Shelving, HPF/LPF (já ligado), ou liga/desliga o filtro"""
+    if band not in EQ_BANDS or not (1 <= n <= NCH + NAUX):
+        return
+    c, pre = idx(n), "aux." if n > NCH else ""
+    qk, shelf, filt, onk = EQ_BANDS[band]
+    q = MIX.get(pre + qk, c)
+    if q <= 40:
+        last_q[(pre + qk, c)] = q
+    if kind == "pk":
+        MIX.set(pre + qk, c, last_q.get((pre + qk, c), Q_NORMAL))
+    elif kind == "sh":
+        MIX.set(pre + qk, c, shelf)
+    elif kind == "fl":
+        MIX.set(pre + qk, c, filt)
+        MIX.set(pre + onk, c, 1)
+    elif kind in ("on", "off"):
+        MIX.set(pre + onk, c, 1 if kind == "on" else 0)
 
 
 def q_spec(name):
@@ -525,11 +549,17 @@ def chain(n):
 
 
 def eq_types(c, pre=""):
+    """tipo de cada banda (códigos BANDTYPE do ReaEQ) e se ela está ligada (filtro HPF/LPF desligado = 0)"""
     g = lambda k: MIX.get(pre + k, c)
     lq, hq = g("eq.lowQ"), g("eq.hiQ")
-    low = "0" if lq == 41 else ("4" if g("eq.hpfOn") else "5") if lq == 44 else "8"
-    high = "1" if hq == 42 else ("3" if g("eq.lpfOn") else "5") if hq == 43 else "8"
-    return [low, "8", "8", high]
+    for k, q in (("eq.lowQ", lq), ("eq.hiQ", hq)):
+        if q <= 40:
+            last_q[(pre + k, c)] = q   # Q normal atual (vale também pra mudança feita na mesa)
+    low = "0" if lq == 41 else "4" if lq == 44 else "8"
+    high = "1" if hq == 42 else "3" if hq == 43 else "8"
+    lon = "0" if lq == 44 and not g("eq.hpfOn") else "1"
+    hon = "0" if hq == 43 and not g("eq.lpfOn") else "1"
+    return [low, "8", "8", high], [lon, "1", "1", hon]
 
 
 def chan_lines(n, with_meters):
@@ -544,7 +574,8 @@ def chan_lines(n, with_meters):
             r = MIX.get(sp["key"], c)
             out.append("|".join(map(str, ["P", n, f, i, label, "%.5f" % max(0, min(1, sp["norm"](r))), sp["fmt"](r), ""])))
         if fname.startswith("EQ"):
-            out.append("E|%d|%d|%s|%s" % (n, f, ",".join(eq_types(c, "aux." if aux else "")), "1,1,1,1"))
+            ty, on = eq_types(c, "aux." if aux else "")
+            out.append("E|%d|%d|%s|%s" % (n, f, ",".join(ty), ",".join(on)))
         if fname in grs:
             gr = MIX.meter(0, grs[fname], c)
             gr = 0.0 if gr <= -149 else max(0.0, min(70.0, -gr))   # GR vem como ganho: 0 dB = sem redução (conferir na mesa: /diag)
@@ -617,6 +648,10 @@ def apply_bridge(cmds):
                 if FX_LAST_CMD.get(k, 0) < time.time() - 4:
                     FX_LAST_CMD.clear(); FX_LAST_CMD[k] = time.time()
                     MIX.fx_recall(nums[0] - 1, int(val))
+            continue
+        if kind == "t":   # tipo de curva da banda LOW/HIGH do EQ: t.<n>.<banda 0|3>=pk|sh|fl|on|off
+            if len(nums) == 2:
+                eq_set_type(nums[0], nums[1], val)
             continue
         if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 6
             if nums and 1 <= nums[0] <= NCH:
