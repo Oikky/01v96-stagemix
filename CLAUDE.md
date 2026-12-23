@@ -109,6 +109,25 @@ Testado na mesa real (PC da igreja, IP 10.10.10.25).
   volta no último Q normal (`last_q`, ou 0.70). Arrasto do Q agora só vai de 0.10 a 10. Vale pro EQ dos AUX. Testado só no simulador.
 - Servidor fala HTTP/1.1 (conexão mantida aberta) pra aguentar melhor Wi-Fi fraco; quedas: olhar `servidor.log` no PC da igreja.
 
+## LOCK, EQ, PRE/POST, grupos e COMP dos AUX (2026-12-23)
+Tudo testado só no simulador (tablet 1280x800, celular 904x407 e em pé). Teste na mesa real marcado pra quinta, 2026-12-24.
+- LOCK: segurar 0,7 s destrava (classe `trav`; nunca usar `on`, que é bloqueada na tela travada). O que muda o som fica
+  depois do `if (locked)` no tratador de cliques, ou na lista `body.locked` do CSS.
+- EQ copiar/colar (`GET /eq/<n>`, comando `e.<n>=`), DESFAZER (`u.<n>=`, 30 passos por canal, some na troca de cena; `@código`
+  no fim do comando = o mesmo toque) e EQs prontos em `eqs.json` (GET/POST `/eqs`). Nada disso vai pra memória da mesa.
+- PRE/POST: `s.<canal>.<envio>=1|0`. O servidor recusa o AUX do RTA (`RTA_AUX`).
+- Grupos: quem participa fica NA MESA (elemento 0x26, por canal: 0-7 fader, 8-15 mute); ligado/desligado no elemento 0x15.
+  Nome e memória do mute (quem estava aberto) em `grupos.json`. Comandos `m.<g>` (mute) e `g.<g>` (fader), POST `/grupos`, linha `GRUPOS`.
+  O mute desliga o grupo na mesa durante a troca, pra ela não inverter o resto. Fader group: o servidor move os outros em dB.
+- COMP dos AUX: elemento 0x3B, chaves `aux.comp.*`, medidores 2.2 (saída) e 2.3 (GR). AUX 6 sem COMP, pra não alterar o RTA.
+- CONFERIR NA MESA: se ela propaga ON/fader do grupo quando a mudança chega por MIDI (ON de um canal só pode inverter o grupo),
+  GR do AUX, PRE/POST, e o tempo da leitura inicial (512 parâmetros a mais).
+
+## Notebook da igreja sem Wi-Fi
+- A mesa agora é usada com o notebook SEM internet, só com o hotspot (`INICIAR SEM WIFI.bat` -> `hotspot.ps1`).
+  No começo o `hotspot.ps1` confere o GitHub: com internet, instala a versão nova (`merge --ff-only`; não mexe se a página
+  estiver aberta em algum aparelho); sem internet, avisa e abre com a que já está lá.
+
 ## RTA (2026-12-12)
 - A 01V96 não manda áudio: o AUX 6 sai num OMNI OUT ligado na Teyun Q12 (USB no PC). `rta.py` grava essa entrada pela winmm
   (acha "Q12"/"Teyun"/"USBAudio" sozinho, e procura de novo a cada 10 s se não achou; ou `--audio NUMERO`, lista no `LISTAR PORTAS MIDI.bat`) e faz FFT em Python puro (8192 pontos, 20 quadros/s)

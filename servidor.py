@@ -37,7 +37,9 @@ DEFAULTS = {
 }
 for _a in range(1, 9):
     DEFAULTS.update({"send%d.on" % _a: 1, "send%d.pre" % _a: 0, "send%d.level" % _a: 0})
-DEFAULTS.update({"aux." + k: v for k, v in DEFAULTS.items() if k.startswith("eq.")})
+DEFAULTS.update({"aux." + k: v for k, v in DEFAULTS.items() if k.startswith(("eq.", "comp."))})
+DEFAULTS.update({k: 0 for k in Y.GRP_PARAMS})
+DEFAULTS.update({k: 0 if k.endswith("master") else 1 for k in Y.GRP_ON})
 DEFAULTS.update({"fx.in%d" % i: 0 for i in range(2)})
 DEFAULTS.update({"fx.title%d" % i: 32 for i in range(16)})
 NFX = 4   # efeitos internos da 01V96
@@ -127,6 +129,9 @@ class Mixer:
             return
         if r[0] == "pc":
             self.scene = r[1] + 1
+            with undo_lock:
+                EQ_UNDO.clear()   # cena nova: desfazer traria valores da cena velha
+            grp_reset()
             log("troca de cena (program change %d): sincronizando" % r[1])
             threading.Timer(0.4, self.sync, kwargs={"full": True}).start()
             return
@@ -230,6 +235,10 @@ class Mixer:
                 # o resto da biblioteca é só curiosidade pro /diag: um pedido só, sem insistir
                 self._burst([Y.request(self.dev, "lib%02X.%d" % (el, i), 0) for el in Y.LIB_EL for i in range(6)]
                             + [Y.request(self.dev, "lib11.%d" % i, e) for e in range(NFX) for i in range(3, 6)])
+                keys = [(k, 0) for k in Y.GRP_ON]
+                for c in chs:
+                    keys += [(n, c) for n in Y.GRP_PARAMS]
+                faltou += self.read(keys)
                 keys = []
                 for c in chs:
                     keys += [(n, c) for n in Y.DYN_PARAMS]
@@ -256,7 +265,10 @@ class Mixer:
             foc = [n for n, t in self.focus.items() if now - t < 6]
             cur = max(foc, key=lambda n: self.focus[n]) if foc else None
             want = {(0, 0): (0, NCH), (2, 0): (0, NAUX), (4, 0): (0, 2)}
-            if cur and cur <= NCH:   # AUX aberto: só o medidor do próprio AUX (grupo 2), que já vem sempre
+            if cur and cur > NCH:   # AUX aberto: saída do EQ, saída do compressor e redução de ganho dele
+                for p in (1, 2, 3):
+                    want[(2, p)] = (min(idx(cur), NAUX - 2), 2)
+            if cur and cur <= NCH:
                 c0 = cur - 1 if cur < NCH else cur - 2   # dois canais (com um só a resposta parece eco do pedido)
                 for p in (1, 2, 3, 4, 5):
                     want[(0, p)] = (c0, 2)
@@ -410,6 +422,9 @@ class Sim01V96:
                             else:
                                 gr = -self.get("gate.range", c) if self.get("gate.on", c) and lv < thr else 0
                             lv = -gr
+                        if g == 2 and p in (2, 3):   # compressor do AUX
+                            gr = max(0, (lv - self.get("aux.comp.thr", c) / 10) * (1 - 1 / Y.RATIO[self.get("aux.comp.ratio", c)])) if self.get("aux.comp.on", c) else 0
+                            lv = -gr if p == 3 else lv - gr + (self.get("aux.comp.gain", c) / 10 if self.get("aux.comp.on", c) else 0)
                         vals.append(Y.meter_value(lv))
                     body = []
                     for v in vals:
@@ -492,7 +507,54 @@ Q_NORMAL = 23   # 0.70: Q de volta pro Peaking quando a banda nunca teve um Q no
 last_q = {}     # (chave do Q, canal) -> último Q normal (0-40), pra voltar nele quando sai do shelving/filtro
 
 
-def eq_set_type(n, band, kind):
+# Desfazer do EQ, por canal/AUX: cada mexida (um arrasto, um tipo de curva, um COLAR) guarda só os valores que ela trocou.
+# A página põe no fim do comando "@<código do toque>", o mesmo durante o arrasto inteiro.
+EQ_UNDO, EQ_UNDO_MAX = {}, 30                 # n -> [{"id": toque, "old": {parâmetro: valor de antes}}]
+eq_undone, undo_seen = deque(maxlen=300), deque(maxlen=300)   # toques já desfeitos / pedidos de desfazer já atendidos (a página repete até o ack)
+undo_lock = threading.RLock()
+
+
+def eq_set(n, key, value, gid=""):
+    """muda um parâmetro do EQ anotando o valor de antes (o que a mesa ainda não mandou não dá pra desfazer)"""
+    c = idx(n)
+    with undo_lock:
+        if gid and gid in eq_undone:   # comando repetido de uma mexida que já foi desfeita
+            return
+        old = MIX.v.get((key, c))
+        MIX.set(key, c, value)
+        if not gid or old is None or old == MIX.get(key, c):
+            return
+        st = EQ_UNDO.setdefault(n, [])
+        e = next((x for x in st if x["id"] == gid), None)
+        if e is None:
+            e = {"id": gid, "old": {}}
+            st.append(e)
+            del st[:-EQ_UNDO_MAX]
+        e["old"].setdefault(key, old)
+
+
+def eq_can_undo(n):
+    with undo_lock:
+        return any(MIX.get(k, idx(n)) != v for e in EQ_UNDO.get(n, []) for k, v in e["old"].items())
+
+
+def eq_undo(n, token):
+    with undo_lock:
+        if token in undo_seen:
+            return
+        undo_seen.append(token)
+        st = EQ_UNDO.get(n, [])
+        while st:
+            e = st.pop()
+            eq_undone.append(e["id"])
+            back = {k: v for k, v in e["old"].items() if MIX.get(k, idx(n)) != v}
+            for k, v in back.items():
+                MIX.set(k, idx(n), v)
+            if back:   # mexida que voltou sozinha pro mesmo lugar não conta: desfaz a anterior
+                return
+
+
+def eq_set_type(n, band, kind, gid=""):
     """t.<n>.<banda>=pk|sh|fl|on|off: Peaking, Shelving, HPF/LPF (já ligado), ou liga/desliga o filtro"""
     if band not in EQ_BANDS or not (1 <= n <= NCH + NAUX):
         return
@@ -502,14 +564,36 @@ def eq_set_type(n, band, kind):
     if q <= 40:
         last_q[(pre + qk, c)] = q
     if kind == "pk":
-        MIX.set(pre + qk, c, last_q.get((pre + qk, c), Q_NORMAL))
+        eq_set(n, pre + qk, last_q.get((pre + qk, c), Q_NORMAL), gid)
     elif kind == "sh":
-        MIX.set(pre + qk, c, shelf)
+        eq_set(n, pre + qk, shelf, gid)
     elif kind == "fl":
-        MIX.set(pre + qk, c, filt)
-        MIX.set(pre + onk, c, 1)
+        eq_set(n, pre + qk, filt, gid)
+        eq_set(n, pre + onk, 1, gid)
     elif kind in ("on", "off"):
-        MIX.set(pre + onk, c, 1 if kind == "on" else 0)
+        eq_set(n, pre + onk, 1 if kind == "on" else 0, gid)
+
+
+# EQ inteiro em valores crus da mesa (copiar/colar). Fica de fora o liga/desliga do EQ: colar não liga nem desliga nada
+EQ_SNAP = ["eq." + k for k in ("mode", "lowQ", "lowF", "lowG", "hpfOn", "lmQ", "lmF", "lmG", "hmQ", "hmF", "hmG", "hiQ", "hiF", "hiG", "lpfOn")]
+
+
+def eq_snap(n):
+    """os 15 valores do EQ do canal/AUX n, ou None se a mesa ainda não respondeu algum (não copiar valor inventado)"""
+    c, pre = idx(n), "aux." if n > NCH else ""
+    with MIX.lock:
+        vals = [MIX.v.get((pre + k, c)) for k in EQ_SNAP]
+    return None if None in vals else vals
+
+
+def eq_apply(n, vals, gid=""):
+    """grava os 15 valores no EQ do canal/AUX n; valor faltando ou fora da faixa = não grava nada"""
+    pre = "aux." if n > NCH else ""
+    if not (1 <= n <= NCH + NAUX) or len(vals) != len(EQ_SNAP) or any(not Y.P[k][4] <= v <= Y.P[k][5] for k, v in zip(EQ_SNAP, vals)):
+        log("EQ: valores inválidos, não colei", n, vals)
+        return
+    for k, v in zip(EQ_SNAP, vals):
+        eq_set(n, pre + k, v, gid)
 
 
 def q_spec(name):
@@ -523,11 +607,14 @@ F_TAB = {i: Y.EQ_F[i] for i in range(5, 125)}
 GATE = [(10, "Threshold", lin_spec("gate.thr", -540, 0, 10)), (7, "Range", lin_spec("gate.range", -70, 0, 1, "%d")),
         (6, "Attack", lin_spec("gate.attack", 0, 120, 1, "%d")), (8, "Hold", tab_spec("gate.hold", Y.HOLD_MS)),
         (9, "Release", tab_spec("gate.decay", Y.DECAY_MS))]
-COMP = [(9, "Threshold", lin_spec("comp.thr", -540, 0, 10)),
-        (6, "Ratio", dict(key="comp.ratio", fmt=lambda r: "inf" if Y.RATIO[r] == math.inf else fmt_g(Y.RATIO[r]), norm=lambda r: r / 15,
+def comp_params(pre=""):   # pre = "aux." pro compressor do master dos AUX
+    return [(9, "Threshold", lin_spec(pre + "comp.thr", -540, 0, 10)),
+        (6, "Ratio", dict(key=pre + "comp.ratio", fmt=lambda r: "inf" if Y.RATIO[r] == math.inf else fmt_g(Y.RATIO[r]), norm=lambda r: r / 15,
                           from_norm=lambda p: round(p * 15), from_val=lambda v: Y.nearest(Y.RATIO, v))),
-        (4, "Attack", lin_spec("comp.attack", 0, 120, 1, "%d")), (5, "Release", tab_spec("comp.release", Y.DECAY_MS)),
-        (7, "Wet", lin_spec("comp.gain", 0, 180, 10, "%+.1f")), (8, "Knee", lin_spec("comp.knee", 0, 5, 1, "%d"))]
+        (4, "Attack", lin_spec(pre + "comp.attack", 0, 120, 1, "%d")), (5, "Release", tab_spec(pre + "comp.release", Y.DECAY_MS)),
+        (7, "Wet", lin_spec(pre + "comp.gain", 0, 180, 10, "%+.1f")), (8, "Knee", lin_spec(pre + "comp.knee", 0, 5, 1, "%d"))]
+
+
 def eq_params(pre=""):   # pre = "aux." pro EQ do master dos AUX
     out = []
     for lab, q, f, g in (("Low", "eq.lowQ", "eq.lowF", "eq.lowG"), ("LowMid", "eq.lmQ", "eq.lmF", "eq.lmG"),
@@ -538,12 +625,16 @@ def eq_params(pre=""):   # pre = "aux." pro EQ do master dos AUX
 
 
 EQ, AUX_EQ = eq_params(), eq_params("aux.")
+COMP, AUX_COMP = comp_params(), comp_params("aux.")
 
 
 def chain(n):
     """[(nome do 'plugin', parâmetro de liga/desliga, lista de parâmetros)] na ordem do sinal na 01V96"""
     if n > NCH:
-        return [("EQ (01V96)", "aux.eq.on", AUX_EQ)]
+        eq, comp = ("EQ (01V96)", "aux.eq.on", AUX_EQ), ("COMP (01V96)", "aux.comp.on", AUX_COMP)
+        if n == AUX0 + RTA_AUX:   # AUX do RTA: sem compressor, senão o RTA mostra o som comprimido
+            return [eq]
+        return [comp, eq] if MIX.get("aux.comp.loc", idx(n)) == 0 else [eq, comp]
     gate, eq, comp = ("GATE (01V96)", "gate.on", GATE), ("EQ (01V96)", "eq.on", EQ), ("COMP (01V96)", "comp.on", COMP)
     return [gate, comp, eq] if MIX.get("comp.loc", n - 1) == 0 else [gate, eq, comp]
 
@@ -565,7 +656,7 @@ def eq_types(c, pre=""):
 def chan_lines(n, with_meters):
     c, aux = idx(n), n > NCH
     seq[0] += 1
-    out = ["Z|ok|48000|%d" % seq[0], "C|%d" % n]
+    out = ["Z|ok|48000|%d" % seq[0], "C|%d" % n, "U|%d" % eq_can_undo(n)]
     meters = []
     grs = {"GATE (01V96)": 5, "COMP (01V96)": 3}
     for f, (fname, onkey, params) in enumerate(chain(n)):
@@ -577,12 +668,16 @@ def chan_lines(n, with_meters):
             ty, on = eq_types(c, "aux." if aux else "")
             out.append("E|%d|%d|%s|%s" % (n, f, ",".join(ty), ",".join(on)))
         if fname in grs:
-            gr = MIX.meter(0, grs[fname], c)
+            gr = MIX.meter(2 if aux else 0, grs[fname], c)
             gr = 0.0 if gr <= -149 else max(0.0, min(70.0, -gr))   # GR vem como ganho: 0 dB = sem redução (conferir na mesa: /diag)
             meters.append("G|%d|%d|%.2f" % (n, f, gr if gr >= 0.1 else 0.0))
-    if with_meters and aux:   # AUX: a mesa só manda o medidor de saída do master (depois do EQ)
+    if with_meters and aux:   # AUX: entrada do master e a saída do último da fila (EQ ou compressor)
         m, mx = MIX.meter(2, 0, c), MIX.meter(2, 0, c, True)
-        meters.append("M|%d|%d|%d|%d|%d" % (n, round(m * 10), round(m * 10), round(mx * 10), round(mx * 10)))
+        p = 2 if chain(n)[-1][0].startswith("COMP") else 1
+        o, ox = MIX.meter(2, p, c), MIX.meter(2, p, c, True)
+        if o <= -149:   # a mesa não respondeu esse ponto: usa o medidor do próprio AUX
+            o, ox = m, mx
+        meters.append("M|%d|%d|%d|%d|%d" % (n, round(m * 10), round(o * 10), round(mx * 10), round(ox * 10)))
     elif with_meters:
         an = RTA["an"]
         if an and RTA["on"] == n and an.hex and time.time() - an.at < 0.5:   # espectro do AUX 6 (só este canal está nele)
@@ -631,10 +726,182 @@ def learn_fxlib(e):
             pass
 
 
+# ----- grupos (mute groups e fader groups dos canais 1-32) -----
+# Quem participa fica NA MESA (kInputGroup). O nome do grupo e a memória do mute (quem estava aberto) ficam no PC, em grupos.json.
+GRUPOS = os.path.join(HERE, "grupos.json")   # fora do git, como o abas.json
+grp_lock = threading.RLock()
+grp_nomes, MUTED, LINK = {}, {}, {}   # {"m1": nome}; {grupo: canais que o mute fechou}; {grupo: arrasto do fader group}
+try:
+    _g = json.load(open(GRUPOS, encoding="utf-8"))
+    grp_nomes = {str(k): str(v) for k, v in _g.get("nomes", {}).items()}
+    MUTED = {int(k): [int(c) for c in v] for k, v in _g.get("mudos", {}).items()}
+except FileNotFoundError:
+    pass
+except Exception as _e:
+    log("grupos.json estragado, começando sem nomes:", _e)
+
+
+def grp_save():
+    mudos = {} if isinstance(MIX.link, Sim01V96) else {str(k): v for k, v in MUTED.items()}   # simulador: não mistura com a mesa de verdade
+    try:
+        with open(GRUPOS + ".tmp", "w", encoding="utf-8") as f:
+            json.dump({"nomes": grp_nomes, "mudos": mudos}, f, ensure_ascii=False, indent=1)
+        os.replace(GRUPOS + ".tmp", GRUPOS)
+    except OSError as e:
+        log("grupos: não salvei", e)
+
+
+def grp_reset():
+    """cena nova: ON e grupos vêm da cena, a memória do mute não vale mais"""
+    with grp_lock:
+        LINK.clear()
+        if MUTED:
+            MUTED.clear(); grp_save()
+
+
+def grp_members(kind, g):
+    with MIX.lock:
+        return [c for c in range(NCH) if MIX.v.get(("grp.%s%d" % (kind, g), c))]
+
+
+def grp_prune():
+    """canal que o mute fechou e alguém abriu sozinho depois sai da memória"""
+    for g in list(MUTED):
+        MUTED[g] = [c for c in MUTED[g] if not MIX.get("on", c)]
+        if not MUTED[g]:
+            del MUTED[g]
+
+
+def mute_group(g, want):
+    """want=True fecha todos os canais do grupo; False abre só os que estavam abertos antes. Repetir o mesmo pedido não faz nada."""
+    with grp_lock:
+        grp_prune()
+        mem = grp_members("m", g)
+        on = [c for c in mem if MIX.get("on", c)]
+        if not mem or want == (not on):
+            return
+        # a mesa pode inverter o grupo inteiro quando um canal muda: desliga o grupo durante a troca e devolve como estava
+        ligado = MIX.get("grp.mon%d" % g, 0)
+        if ligado:
+            MIX.set("grp.mon%d" % g, 0, 0)
+        if want:
+            MUTED[g] = sorted({c for c in MUTED.get(g, []) if c in mem} | set(on))
+            for c in on:
+                MIX.set("on", c, 0)
+        else:
+            for c in [c for c in MUTED.pop(g, []) if c in mem] or mem:
+                hold = next((h for h in MUTED if c in grp_members("m", h)), None)
+                if hold:   # outro mute group ainda segura este canal: quem abre é ele
+                    MUTED[hold] = sorted(set(MUTED[hold]) | {c})
+                else:
+                    MIX.set("on", c, 1)
+        if ligado:
+            MIX.set("grp.mon%d" % g, 0, 1)
+        grp_save()
+    threading.Timer(0.4, lambda: MIX.link and MIX._burst([Y.request(MIX.dev, "on", c) for c in mem])).start()   # confere o que a mesa fez
+
+
+def fader_db(v):
+    x = Y.fader_to_lin(v)
+    return 20 * math.log10(x) if x > 0 else -math.inf
+
+
+def link_flush(g):
+    """manda os outros faders do grupo (no máximo a cada 60 ms, pra não entupir o MIDI)"""
+    with grp_lock:
+        s = LINK.get(g)
+        if not s:
+            return
+        s["timer"], s["sent"] = None, time.time()
+        c, val = s["want"]
+        d = fader_db(val) - fader_db(s["base"][c])
+        for m in s["mem"]:
+            if m == c:
+                continue
+            b = fader_db(s["base"][m])
+            new = 0 if math.isinf(b) or math.isinf(d) else Y.lin_to_fader(10 ** ((b + d) / 20))
+            new = max(0, min(1023, int(round(new))))
+            if new != MIX.get("fader", m):
+                MIX.set("fader", m, new)
+            s["last"][m] = new
+
+
+def fader_move(c, val):
+    """fader do canal c; se ele está num fader group ligado, os outros andam os mesmos dB. A diferença entre eles é guardada
+    mesmo se algum bater no topo ou no fundo, até alguém mexer num deles por fora."""
+    val = max(0, min(1023, int(round(val))))
+    with grp_lock:
+        g = next((g for g in range(1, 9) if MIX.get("grp.fon%d" % g, 0) and MIX.v.get(("grp.f%d" % g, c))), 0)
+        mem = grp_members("f", g) if g else []
+        if len(mem) < 2:
+            MIX.set("fader", c, val)
+            return
+        now, s, cur = time.time(), LINK.get(g), {m: MIX.get("fader", m) for m in mem}
+        if not s or s["mem"] != mem or (now - s["t"] > 1.5 and any(abs(cur[m] - s["last"][m]) > 2 for m in mem)):
+            if s and s["timer"]:
+                s["timer"].cancel()
+            s = LINK[g] = {"mem": mem, "base": cur, "last": dict(cur), "timer": None, "sent": 0, "t": now, "chk": None}
+        MIX.set("fader", c, val)
+        s["t"], s["last"][c], s["want"] = now, val, (c, val)
+        if s["chk"]:
+            s["chk"].cancel()
+        # parou de mexer: relê os faders do grupo, pra página mostrar o que a mesa fez de verdade
+        s["chk"] = threading.Timer(0.5, lambda: MIX.link and MIX._burst([Y.request(MIX.dev, "fader", m) for m in mem]))
+        s["chk"].daemon = True
+        s["chk"].start()
+        if s["base"][c] == 0:   # estava no fundo: não dá pra saber quantos dB subiu, então sobe sozinho
+            LINK.pop(g)
+        elif not s["timer"]:
+            wait = 0.06 - (now - s["sent"])
+            if wait <= 0:
+                link_flush(g)
+            else:
+                s["timer"] = threading.Timer(wait, link_flush, args=(g,))
+                s["timer"].daemon = True
+                s["timer"].start()
+
+
+def grupos_json():
+    with grp_lock:
+        grp_prune()
+        out = {"lido": all((k, c) in MIX.got for k in Y.GRP_PARAMS for c in range(NCH)), "m": [], "f": []}
+        for g in range(1, 9):
+            mem = grp_members("m", g)
+            out["m"].append({"nome": grp_nomes.get("m%d" % g, ""), "c": [c + 1 for c in mem],
+                             "on": int(bool(mem) and not any(MIX.get("on", c) for c in mem)), "mem": int(g in MUTED)})
+            out["f"].append({"nome": grp_nomes.get("f%d" % g, ""), "c": [c + 1 for c in grp_members("f", g)], "on": MIX.get("grp.fon%d" % g, 0)})
+        return json.dumps(out, ensure_ascii=False)
+
+
+def grupos_edit(d):
+    """{tipo: "m"|"f", g: 1-8, nome, canais: [1-32]}: grava na mesa só o que mudou. Um canal fica em um fader group só."""
+    kind, g, chs = d.get("tipo"), d.get("g"), d.get("canais")
+    if kind not in ("m", "f") or type(g) is not int or not 1 <= g <= 8 or not isinstance(chs, list) or any(type(c) is not int or not 1 <= c <= NCH for c in chs):
+        raise ValueError("pedido inválido")
+    want = {c - 1 for c in chs}
+    with grp_lock:
+        for c in range(NCH):
+            for h in range(1, 9):
+                k = "grp.%s%d" % (kind, h)
+                v = int(c in want) if h == g else 0 if kind == "f" and c in want else None
+                if v is not None and MIX.v.get((k, c)) != v:
+                    MIX.set(k, c, v)
+        nome = " ".join(clean(str(d.get("nome", ""))).split())[:12].strip()
+        grp_nomes.pop("%s%d" % (kind, g), None)
+        if nome:
+            grp_nomes["%s%d" % (kind, g)] = nome
+        if kind == "m" and g in MUTED:
+            MUTED[g] = [c for c in MUTED[g] if c in want]
+        LINK.clear()
+        grp_save()
+    return grupos_json()
+
+
 def apply_bridge(cmds):
     for cmd in filter(None, cmds.split(",")):
         kind, _, rest = cmd.partition(".")
         addr, _, val = rest.partition("=")
+        val, _, gid = val.partition("@")   # código do toque (pro desfazer do EQ)
         try:
             nums = [int(x) for x in addr.split(".")]
         except ValueError:
@@ -651,7 +918,29 @@ def apply_bridge(cmds):
             continue
         if kind == "t":   # tipo de curva da banda LOW/HIGH do EQ: t.<n>.<banda 0|3>=pk|sh|fl|on|off
             if len(nums) == 2:
-                eq_set_type(nums[0], nums[1], val)
+                eq_set_type(nums[0], nums[1], val, gid)
+            continue
+        if kind == "e":   # colar o EQ inteiro: e.<n>=<15 valores crus separados por _>
+            try:
+                eq_apply(nums[0], [int(x) for x in val.split("_")], gid)
+            except ValueError:
+                pass
+            continue
+        if kind == "u":   # desfazer a última mexida do EQ: u.<n>=<código do pedido>
+            if nums and 1 <= nums[0] <= NCH + NAUX and val:
+                eq_undo(nums[0], val)
+            continue
+        if kind == "m":   # mute group: m.<1-8>=1 fecha, 0 abre
+            if nums and 1 <= nums[0] <= 8 and val in ("0", "1"):
+                mute_group(nums[0], val == "1")
+            continue
+        if kind == "g":   # fader group ligado/desligado: g.<1-8>=1|0
+            if nums and 1 <= nums[0] <= 8 and val in ("0", "1"):
+                MIX.set("grp.fon%d" % nums[0], 0, int(val))
+            continue
+        if kind == "s":   # envio PRE/POST: s.<canal>.<envio 0-7>=1 (PRE) | 0 (POST). O AUX do RTA fica de fora
+            if len(nums) == 2 and 1 <= nums[0] <= NCH and 0 <= nums[1] < NAUX and nums[1] + 1 != RTA_AUX and val in ("0", "1"):
+                MIX.set("send%d.pre" % (nums[1] + 1), nums[0] - 1, int(val))
             continue
         if kind == "r":   # EQ aberto com RTA ON: este canal vai sozinho pro AUX 6
             if nums and 1 <= nums[0] <= NCH:
@@ -661,15 +950,16 @@ def apply_bridge(cmds):
             continue
         n, c = nums[0], idx(nums[0])
         fx, sp = find_param(n, nums[1], nums[2] if len(nums) > 2 else -1)
+        put = lambda k, v: eq_set(n, k, v, gid) if k.replace("aux.", "").startswith("eq.") else MIX.set(k, c, v)
         if kind == "b" and fx:
             MIX.set(fx[1], c, 1 if val == "1" else 0)
         elif kind == "p" and sp:
-            MIX.set(sp["key"], c, sp["from_norm"](max(0.0, min(1.0, float(val)))))
+            put(sp["key"], sp["from_norm"](max(0.0, min(1.0, float(val)))))
         elif kind == "v" and sp:
             v = math.inf if val == "inf" else -math.inf if val == "-inf" else float(val)
             if v == -math.inf:
                 v = -1e6
-            MIX.set(sp["key"], c, sp["from_val"](v))
+            put(sp["key"], sp["from_val"](v))
 
 
 def send_line(num, y):
@@ -678,7 +968,7 @@ def send_line(num, y):
         return "SEND\t%d\t%d\t0\t0.000000\t0.000000\t-1" % (num, y)
     c = num - 1
     flags = 0 if MIX.get("send%d.on" % a, c) else 8
-    return "SEND\t%d\t%d\t%d\t%.6f\t0.000000\t%d" % (num, y, flags, Y.fader_to_lin(MIX.get("send%d.level" % a, c)), AUX0 + a)
+    return "SEND\t%d\t%d\t%d\t%.6f\t0.000000\t%d\t%d" % (num, y, flags, Y.fader_to_lin(MIX.get("send%d.level" % a, c)), AUX0 + a, MIX.get("send%d.pre" % a, c))
 
 
 def rta_route():
@@ -711,6 +1001,8 @@ def handle(cmd):
     if cmd == "TRACK":
         fxmap = MIX.fx_of_aux()
         return "\n".join(track_line(n, fxmap) for n in range(0, NCH + NAUX + 1))
+    if cmd == "GRUPOS":
+        return "GRUPOS\t" + grupos_json()
     if cmd == "TRANSPORT":
         t = "".join(MIX.title).strip()
         lbl = ("%02d " % MIX.scene if MIX.scene else "") + (t or "--")
@@ -753,7 +1045,7 @@ def handle(cmd):
             elif what == "PAN": MIX.set("st.bal", 0, float(val) * 63)
         elif n <= NCH:
             c = n - 1
-            if what == "VOL": MIX.set("fader", c, Y.lin_to_fader(float(val)))
+            if what == "VOL": fader_move(c, Y.lin_to_fader(float(val)))
             elif what == "MUTE": toggle("on", c)
             elif what == "SOLO": toggle("solo", c)
             elif what == "PAN": MIX.set("pan", c, float(val) * 63)
@@ -809,6 +1101,13 @@ def diag_text():
         for e in range(NFX):
             vals = [MIX.v.get(("lib11.%d" % i, e), "-") for i in range(6)]
             out.append("    EFFECT %d: Now=%s Last=%s Edit=%s | %s" % (e + 1, vals[0], vals[1], vals[2], MIX.fx_title(e) or "-"))
+    out += ["", "grupos dos canais (ligado na mesa; canais):"]
+    for k, nm in (("m", "MUTE"), ("f", "FADER")):
+        for g in range(1, 9):
+            mem = grp_members(k, g)
+            if mem:
+                out.append("  %s %d: ligado=%d canais %s" % (nm, g, MIX.get("grp.%son%d" % (k, g), 0), " ".join(str(c + 1) for c in mem)))
+    out.append("  modo group master da mesa: fader=%d mute=%d (0 = grupo normal)" % (MIX.get("grp.fmaster", 0), MIX.get("grp.mmaster", 0)))
     out += ["", "sem resposta na última leitura: %d" % len(MIX.faltou)]
     out += ["  %s ch%d" % (n, c + 1) for n, c in MIX.faltou[:40]]
     an = RTA["an"]
@@ -896,6 +1195,41 @@ def clean_abas(data):
     return out
 
 
+EQS = os.path.join(HERE, "eqs.json")   # EQs prontos com nome (fora do git, como o abas.json; nada disso vai pra memória da mesa)
+eqs_lock = threading.Lock()
+
+
+def eq_valid(v):
+    return isinstance(v, list) and len(v) == len(EQ_SNAP) and all(type(x) is int and Y.P[k][4] <= x <= Y.P[k][5] for k, x in zip(EQ_SNAP, v))
+
+
+def eqs_load():
+    """lista salva; arquivo estragado dá erro (melhor não salvar do que apagar os EQs por cima)"""
+    try:
+        data = json.load(open(EQS, encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return [e for e in data if isinstance(e, dict) and e.get("nome") and eq_valid(e.get("v"))]
+
+
+def eqs_edit(d):
+    """{op: salvar, nome, v} (nome igual = substitui) ou {op: apagar, nome}. Uma mudança por vez: dois aparelhos não se atropelam"""
+    nome = " ".join(clean(str(d.get("nome", ""))).split())[:24].strip()
+    if not nome or d.get("op") not in ("salvar", "apagar") or (d["op"] == "salvar" and not eq_valid(d.get("v"))):
+        raise ValueError("pedido inválido")
+    with eqs_lock:
+        lst = [e for e in eqs_load() if e["nome"].casefold() != nome.casefold()]
+        if d["op"] == "salvar":
+            if len(lst) >= 200:
+                raise ValueError("limite de 200 EQs")
+            lst.append({"nome": nome, "v": d["v"]})
+        lst.sort(key=lambda e: e["nome"].casefold())
+        with open(EQS + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(lst, f, ensure_ascii=False, indent=1)
+        os.replace(EQS + ".tmp", EQS)
+    return lst
+
+
 class H(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"   # mantém a conexão aberta: o celular não abre ~40 conexões novas por segundo no Wi-Fi
     timeout = 30                    # conexão parada (celular dormiu) libera a thread
@@ -904,6 +1238,26 @@ class H(http.server.SimpleHTTPRequestHandler):
         super().__init__(*a, directory=HERE, **k)
 
     def do_POST(self):
+        if self.path == "/grupos":
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if not 0 < n <= 4096:
+                    raise ValueError("tamanho")
+                body = grupos_edit(json.loads(self.rfile.read(n).decode("utf-8")))
+            except Exception as e:
+                log("grupos: não salvei", e)
+                self.send_error(400); return
+            return self._text(body, "application/json; charset=utf-8")
+        if self.path == "/eqs":
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                if not 0 < n <= 4096:
+                    raise ValueError("tamanho")
+                lst = eqs_edit(json.loads(self.rfile.read(n).decode("utf-8")))
+            except Exception as e:
+                log("EQs prontos: não salvei", e)
+                self.send_error(400); return
+            return self._text(json.dumps(lst, ensure_ascii=False), "application/json; charset=utf-8")
         if self.path != "/abas":
             self.send_error(404); return
         try:
@@ -962,6 +1316,19 @@ class H(http.server.SimpleHTTPRequestHandler):
                 learn_fxlib(e)
             lst = [{"n": i + 1, "nome": nm} for i, nm in enumerate(Y.EFF_PRESETS)] + [{"n": k, "nome": v, "user": 1} for k, v in sorted(fxlibs.items())]
             return self._text(json.dumps({"libs": lst, "so12": list(Y.EFF_ONLY_12)}, ensure_ascii=False), "application/json; charset=utf-8")
+        if self.path == "/eqs":
+            try:
+                with eqs_lock:
+                    lst = eqs_load()
+            except Exception as e:
+                log("EQs prontos: não consegui ler o eqs.json", e)
+                self.send_error(500); return
+            return self._text(json.dumps(lst, ensure_ascii=False), "application/json; charset=utf-8")
+        if self.path.startswith("/eq/"):   # valores crus do EQ de um canal/AUX, pra copiar
+            n = int(self.path[4:]) if self.path[4:].isdigit() else 0
+            if not 1 <= n <= NCH + NAUX:
+                self.send_error(404); return
+            return self._text(json.dumps({"v": eq_snap(n)}), "application/json; charset=utf-8")
         if self.path == "/versao":   # a página recarrega sozinha quando muda (servidor atualizado)
             return self._text(VERSAO)
         if self.path.startswith("/diag"):

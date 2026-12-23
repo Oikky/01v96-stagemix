@@ -33,6 +33,50 @@ Linha
 Write-Host '  01V96 StageMix - SEM Wi-Fi (hotspot do notebook)'
 Linha
 
+function ServidorRodando {
+    @(Get-CimInstance Win32_Process -Filter "name='python.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -like '*servidor.py*' -and $_.CommandLine -notlike '*--listar*' }).Count -gt 0
+}
+function ServidorResponde {
+    try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$porta/versao"; $true } catch { $false }
+}
+
+# --- 0. versao nova do GitHub (so se tiver internet agora; antes do hotspot e do servidor) ---
+# So anda pra frente (merge --ff-only): nunca apaga nada que alguem mexeu nesta pasta. O ATUALIZAR.bat continua valendo.
+function Atualizar {
+    $git = (Get-Command git -ErrorAction SilentlyContinue).Source
+    if (-not $git) { $git = 'C:\Program Files\Git\cmd\git.exe' }
+    if (-not (Test-Path $git)) { Aviso 'Git nao encontrado: nao da pra atualizar.'; return }
+    $g = @('-C', $pasta)
+    $versao = { & $git @g log -1 --format='%h  %s' }
+    $net = New-Object System.Net.Sockets.TcpClient
+    try { $temNet = $net.ConnectAsync('github.com', 443).Wait(4000) } catch { $temNet = $false } finally { $net.Close() }
+    if (-not $temNet) { Aviso 'Sem internet: vou abrir com a versao que ja esta neste PC.'; Info (& $versao); return }
+    $env:GIT_TERMINAL_PROMPT = '0'
+    & $git @g -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 fetch -q origin 2>$null
+    if ($LASTEXITCODE) { Aviso 'Nao consegui falar com o GitHub: vou abrir com a versao que ja esta neste PC.'; Info (& $versao); return }
+    if ((& $git @g rev-parse HEAD) -eq (& $git @g rev-parse origin/main)) { Ok 'Ja esta na versao mais nova.'; Info (& $versao); return }
+    $rodando = ServidorRodando
+    if ($rodando) {   # celular usando agora: nao derruba no meio
+        $uso = @(Get-NetTCPConnection -LocalPort $porta -State Established -ErrorAction SilentlyContinue)
+        if ($uso.Count) { Aviso 'Tem versao nova, mas a pagina esta aberta em algum aparelho. Feche a pagina e abra de novo, ou use o ATUALIZAR.bat.'; return }
+    }
+    & $git @g merge --ff-only -q origin/main 2>$null | Out-Null
+    if ($LASTEXITCODE) { Aviso 'Tem versao nova, mas nao consegui instalar daqui. Abra o ATUALIZAR.bat.'; Info (& $versao); return }
+    Ok 'Versao nova instalada:'
+    Info (& $versao)
+    if ($rodando) {   # o servidor aberto ainda e o velho: fecha; o INICIAR AUTOMATICO liga de novo sozinho em 15 s
+        Get-CimInstance Win32_Process -Filter "name='python.exe'" | Where-Object { $_.CommandLine -like '*servidor.py*' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false }
+        Info 'Reiniciando o servidor com a versao nova (ate 25 s)...'
+        $t = 0
+        while ($t -lt 25 -and -not (ServidorRodando)) { Start-Sleep -Seconds 1; $t++ }
+    }
+}
+Write-Host ''
+Write-Host '0) Atualizacao'
+try { Atualizar } catch { Aviso "Nao consegui atualizar: $($_.Exception.Message)" }
+
 # --- 1. botao do Wi-Fi ---
 Write-Host ''
 Write-Host '1) Botao do Wi-Fi'
@@ -95,13 +139,6 @@ if (-not $hotspotOk) {
 # --- 3. servidor ---
 Write-Host ''
 Write-Host '3) Servidor'
-function ServidorRodando {
-    @(Get-CimInstance Win32_Process -Filter "name='python.exe'" -ErrorAction SilentlyContinue |
-      Where-Object { $_.CommandLine -like '*servidor.py*' -and $_.CommandLine -notlike '*--listar*' }).Count -gt 0
-}
-function ServidorResponde {
-    try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$porta/versao"; $true } catch { $false }
-}
 if (ServidorRodando) {
     Ok 'O servidor ja esta rodando (nao abri outro).'
     if ($extra.Count) { Aviso "Ele continua do jeito que foi aberto; as opcoes '$($extra -join ' ')' nao valem pra ele." }

@@ -47,6 +47,11 @@ O QUE FUNCIONA
 - EQ: os 4 bandas da mesa (L, LM, HM, H), arrastar as bolinhas, Q, shelving/HPF/LPF
 - GATE e COMP da própria mesa (threshold, range/ratio, attack, hold, release, ganho, knee),
   com GR vindo da mesa
+- EQ: copiar e colar entre canais, DESFAZER e EQs prontos com nome (botão "1 EQ"), guardados neste PC
+- PRE/POST de cada envio (menos o AUX 6, que é do RTA)
+- GRUPOS (canto de cima): 8 mute groups e 8 fader groups dos canais 1-32
+- COMP no master dos AUX (menos o AUX 6)
+- LOCK: um toque trava; pra destravar, segure o cadeado
 - Troca de cena na mesa: a página relê tudo sozinha; o nome da cena aparece embaixo (SCENE)
 
 O QUE NÃO TEM (limite da 01V96)
@@ -71,7 +76,9 @@ Sem rede Wi-Fi no local, o próprio notebook vira o Wi-Fi e o celular conecta di
 3. No celular: conecte nessa rede e abra o endereço (normalmente http://192.168.137.1:8096).
 - Se a página não abrir no celular: libere o python desta pasta no firewall do Windows
   (Painel de Controle > Firewall do Windows > Permitir um aplicativo). A janela avisa se faltar.
-- O celular fica sem internet enquanto estiver no hotspot, e o ATUALIZAR.bat não funciona sem internet.
+- O celular fica sem internet enquanto estiver no hotspot.
+- Versão nova: o INICIAR SEM WIFI.bat confere e baixa sozinho quando o notebook tem internet na hora de abrir
+  (cabo, Wi-Fi ou celular ligado no USB dividindo a internet). Sem internet ele abre com a versão que já está no PC.
 - Se o hotspot desligar sozinho quando ninguém está conectado: em Hotspot móvel, desligue a "Economia de energia".
 - Testado no notebook da igreja (com o simulador): o hotspot liga depois de reiniciar, sem rede nenhuma,
   e a página abre no celular. Ainda não testado com a mesa real.
